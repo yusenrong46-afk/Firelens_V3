@@ -6,7 +6,7 @@ import {
   ApiError, type MapData, type Op, type Preview, type Situation, type Spot,
 } from "../api";
 import { Drill, Plate, Prompt, Top, EMERGENCY_INFO } from "../ui";
-import { count, evacuationsDown, keepBoard, urgentRefs, whereChecked } from "./lib";
+import { count, evacuationsDown, keepBoard, ordered, urgentRefs, whereChecked } from "./lib";
 import { Ask, Form, MapPane, Steps, useNarrow, type Build } from "./pieces";
 
 type Saved = (id: string, token: string) => void;
@@ -18,6 +18,9 @@ function useMapData(): MapData | null {
 }
 
 /** The page of a board that does not exist yet: what would be saved on the left, where it is on the right. */
+/** The order the saved board will use, so that a building keeps its number when it is saved. */
+const ranked = <T extends { id: string; situation: Situation }>(rows: T[]) => ordered(rows, Object.fromEntries(rows.map((r) => [r.id, r])));
+
 function Review({ source, buildings, map, children, footer }: {
   source: string | undefined; buildings: { id: string; name: string; spot: Spot; situation: Situation }[];
   map: boolean; children: ReactNode; footer: ReactNode;
@@ -111,9 +114,9 @@ export function Draft({ build, source, onSaved, onDiscard }: {
 
   const board = preview?.board;
   const names = new Map(board?.people.map((p) => [p.id, p.name]));
-  const rows = board?.sites.map((s) => ({
+  const rows = ranked(board?.sites.map((s) => ({
     ...s, person: names.get(s.person ?? "") ?? "", situation: preview!.sites[s.id]!.situation,
-  })) ?? [];
+  })) ?? []);
   const busy = build.busy || saving;
 
   return (
@@ -221,8 +224,9 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
     }
   };
 
+  const listed = ranked(sites);
   return (
-    <Review source={source} buildings={sites} map footer={<>
+    <Review source={source} buildings={listed} map footer={<>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="row">
         <button className="primary" disabled={saving || !sites.length || !title.trim()} onClick={save}>Save board</button>
@@ -236,7 +240,7 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
       {sites.length > 0 && (
         <section>
           <h2>{count(sites.length, "building", "buildings")}</h2>
-          <DraftTable rows={sites} onRemove={(id) => { toName(); setSites((all) => all.filter((s) => s.id !== id)); }} />
+          <DraftTable rows={listed} onRemove={(id) => { toName(); setSites((all) => all.filter((s) => s.id !== id)); }} />
           {approximate(sites.map((s) => s.spot))}
         </section>
       )}

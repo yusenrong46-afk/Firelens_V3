@@ -9,7 +9,7 @@ const RANK: Record<Level, number> = {
 export const urgent = (level: Level) => level === "inside_order" || level === "inside_alert";
 
 /** Most urgent first, then the nearest evacuation area, then the nearest fire. Ties keep the board's order. */
-export function ordered<T extends { id: string }>(sites: T[], views: Record<string, SiteView>): T[] {
+export function ordered<T extends { id: string }>(sites: T[], views: Record<string, { situation: Situation }>): T[] {
   const nearest = (list: Near[]) => Math.min(...list.map((n) => n.km), Number.MAX_VALUE);
   const key = (site: T) => {
     const s = views[site.id]?.situation;
