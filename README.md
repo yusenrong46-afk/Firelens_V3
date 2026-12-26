@@ -111,7 +111,10 @@ not tone. Human review of transcripts is still needed.
 
 Wildfires, perimeters, evacuation orders and alerts, and the provincial boundary: Province of British Columbia,
 [Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content?id=A519A56BC2BF44E4A008B33FCF527F61).
-Addresses: BC Geocoder. Background map: © OpenStreetMap contributors. Drill fires are invented by
+Addresses: BC Geocoder. Background map: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), served by
+[OpenFreeMap](https://openfreemap.org/) in the [OpenMapTiles](https://openmaptiles.org/) schema; heights from
+[Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS. A visitor's browser asks both for the area on
+screen, so they see an IP address and roughly where it is looking, but no page address, pin or building. Drill fires are invented by
 [`evals/make_drills.py`](evals/make_drills.py). Checklist steps are FireLens's own wording with links to official
 sources; no agency has reviewed them.
 

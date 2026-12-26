@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         await client.aclose()
 
     app = FastAPI(title="FireLens", version="3.0.0a1", lifespan=lifespan)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)  # the map's code is 1 MB; streams are left alone
     app.add_middleware(Headers)
 
     async def admit(request: Request, kind: str) -> bool:
