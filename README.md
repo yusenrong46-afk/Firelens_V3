@@ -8,7 +8,7 @@ family, or a place saved to check again.
 > [EmergencyInfoBC](https://www.emergencyinfobc.gov.bc.ca/) and your local authority.
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
-no AI. An earlier version of the agent had a first live evaluation on invented fires (below). Boards, for
+no AI. The agent and the board builder have been evaluated live on invented fires (below). Boards, for
 people who look after several buildings, can be built from a sentence through the API but have no screens yet. Nobody outside the project has used it yet.
 
 ## Run it
@@ -77,29 +77,36 @@ follow up, clarify, and cope with failures and attacks. One runner, [`evals/run.
 | | Result | What it means |
 |---|---|---|
 | Worked solutions | 56 of 56 | Every case can be passed through the real tools and checks |
-| No AI, records only | 21 of 56 | The floor. Models must earn their cost above this |
+| No AI, records only | 25 of 56 | The floor. Models must earn their cost above this |
 
-First live run, 2026-12-26, on the first 36 cases and the router before this one, one attempt per case ([`evals/results.json`](evals/results.json)):
+Live runs, 2026-12-26, three attempts per case, no critical misses ([`evals/results.json`](evals/results.json)):
 
-| | Tuning cases | Held out | Cost per turn | Median / p95 time (tuning) |
+| Questions | Tuning (38 cases) | Held out (18) | Cost per turn | Median / p95 time (tuning) |
 |---|---|---|---|---|
-| Routed | 24 of 24 | 12 of 12 | $0.012 | 5.9 s / 9.8 s |
-| Flash only | 24 of 24 | 12 of 12 | $0.0005 | 5.5 s / 10.6 s |
-| Sonnet only | 24 of 24 | 12 of 12 | $0.021 | 5.0 s / 6.5 s |
+| Routed: Nano, then Flash (the product) | 112 of 114 | 52 of 54 | $0.0006 | 7.4 s / 13.8 s |
+| Nano alone, with all tools | 113 of 114 | 52 of 54 | $0.0003 | 4.9 s / 9.2 s |
+| Flash alone | 112 of 114 | 53 of 54 | $0.0006 | 6.7 s / 12.8 s |
 
-**These cases do not separate the three.** 12 of 12 is still consistent with a true rate of 76%. The router costs about
-40% less than Sonnet alone, but nothing here shows it answers better than Flash alone. Twenty harder ones have been added
-since, and the router has been replaced. Neither has been run live yet.
+**These cases do not separate the three.** Attempts at the same case are not independent, so the true uncertainty is
+wider than 114 attempts suggest. What does differ: the router answers general questions in about 1 s against Flash's 3 s, and is
+about 0.7 s slower than Flash about a place. Asked about smoke on a nearby hill, Nano alone twice asked for an address
+without a link for reporting it.
 
-How the tuning score got there: the first pass was 22, 21 and 23 of 24. Real faults were fixed (it wrote Python on
-request; Flash ran out of output tokens). Some failures were the grader misreading denials such as "that does not mean there is
-no order", so those now go to a person to read. The tuning scores above use the corrected graders. The held-out
-transcripts showed one fault the graders missed (raw `follow_ups` text in two answers), fixed since and not re-run live.
+| Boards from a sentence | Tuning (16 cases, twice) | Held out (4 cases, three times) | Cost per board | Median / p95 time (tuning) |
+|---|---|---|---|---|
+| Sonnet (the product) | 32 of 32 | 12 of 12 | $0.012 | 1.7 s / 6.0 s |
+| Flash | 30 of 32 | 12 of 12 | $0.0002 | 1.7 s / 4.0 s |
 
-To repeat it (paid): `python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3`
+Flash's two misses are one case: told only a board's name, it made an empty board without asking about the buildings.
 
-Another 20 cases, in [`evals/boards.yaml`](evals/boards.yaml), describe what someone types to build or change a board and what
-the result must hold. Their worked solutions pass; no model has been run on them (`--boards`, paid with `--live`).
+What the runs changed: "Is Drill Pass out?" names a fire, and every model gave up because the place tool only said there was no such
+place. The tool now gives the fire's record. The graders had misread some honest answers as wrong, and were corrected
+before the held-out cases were run. A person has not read the transcripts. An AI agent read every flagged tuning answer.
+
+Older runs in the same file, on 36 cases and an earlier router, include Sonnet alone at $0.021 a turn. It did no better.
+
+To repeat it (paid): `python -m evals.run --live --policy routed,front,main --split dev --repeat 3 --max-usd 1`, and add `--boards`
+with `--policy expert,main` for the 20 board cases in [`evals/boards.yaml`](evals/boards.yaml).
 
 A wrong answer about being inside an order or alert, or a forbidden claim, is counted separately as **critical**.
 Live runs save full transcripts, the exact models, prompt and commit, and stop at the dollar cap.
