@@ -277,6 +277,12 @@ async def run(name: str, raw: str, c: Context) -> dict[str, Any]:
     try:
         return await handler(args, c)
     except PlaceNotFound as miss:
+        # People ask about a fire by its name, and a small one is not in the lists by size.
+        asked = f" {miss.query.casefold()} "
+        named = [r for r in c.snapshot.records(Layer.FIRES) if f" {r.name.casefold()} " in asked]
+        if named:
+            return {"error": f"'{miss.query}' is a wildfire on record, not a place.",
+                    "fires": [c.ledger.add_record(r) for r in named[:5]]}
         if miss.down:
             return {"error": "Place lookup is unavailable. Ask the user to drop a pin on the map."}
         if miss.candidates:

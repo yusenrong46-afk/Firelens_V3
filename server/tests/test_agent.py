@@ -157,6 +157,14 @@ def test_bad_tool_calls_get_useful_errors(drill) -> None:
     assert ["No tool named" in errors[0], "place" in errors[1], "Atlantis" in errors[2], "Not looked up" in errors[3]] == [True] * 4
 
 
+def test_a_fire_asked_about_as_a_place_is_found_by_its_name(drill) -> None:
+    said = "Records list {{fire:D00004.name}} as {{fire:D00004.status}}."
+    model = Script(use(call("check_place", place="Drill Pass wildfire")), say(said))
+    answer, _ = turn("Is Drill Pass out?", model, drill)
+    assert answer["text"] == "Records list Drill Pass as Out of Control." and answer["cited"] == ["fire:D00004"]
+    assert answer["situation"] is None
+
+
 def test_plan_message_watch_use_pin(drill) -> None:
     pin = {"pin": Place("your pin", 49.77, -119.75, True)}
     model = Script(
