@@ -380,7 +380,7 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite, 
       if (!onView) return;
       const bounds = map.getBounds(), { clientWidth: w, clientHeight: h } = map.getContainer();
       onView((sites ?? []).filter(({ lon, lat }) => {
-        const { x, y } = map.project([lon, lat]);
+        const { x, y: foot } = map.project([lon, lat]), y = foot - 25; // the middle of the pin's head
         // The bounds alone are too generous on a tipped map, and the screen position alone behind its horizon.
         return !(bounds.contains([lon, lat]) && x >= 0 && x <= w && y >= 0 && y <= h);
       }).map((s) => s.id));

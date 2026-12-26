@@ -35,7 +35,7 @@ vi.mock("maplibre-gl", () => {
     off(type: string, listener: () => void) { this.listeners[type] = this.listeners[type]!.filter((f) => f !== listener); }
     offScreen: number[] = []; // longitudes of places off to one side
     outOfBounds: number[] = [];
-    project([lon]: number[]) { return { x: this.offScreen.includes(lon!) ? -5 : 10, y: 10 }; }
+    project([lon]: number[]) { return { x: this.offScreen.includes(lon!) ? -5 : 10, y: 100 }; }
     getBounds() { return { contains: ([lon]: number[]) => !this.outOfBounds.includes(lon!) }; }
     isMoving() { return false; }
     emit(type: string, event?: object) { act(() => this.listeners[type]?.forEach((f) => f(event))); }
