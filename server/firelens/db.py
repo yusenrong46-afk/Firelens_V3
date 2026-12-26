@@ -282,7 +282,7 @@ class Drafts:
 
     async def delete(self, draft_id: str) -> None:
         async with transaction(self.pool) as db:
-            await _forget(db, draft_id)
+            await db.execute("DELETE FROM drafts WHERE id = %s", (draft_id,))
 
     @staticmethod
     async def use_up(db: psycopg.AsyncConnection, claim: DraftClaim) -> bool:
@@ -290,19 +290,14 @@ class Drafts:
         cursor = await db.execute(
             "DELETE FROM drafts WHERE id = %s AND busy_until = %s", (claim.id, claim.until)
         )
-        if cursor.rowcount:
-            await _forget(db, claim.id)
         return bool(cursor.rowcount)
-
-
-async def _forget(db: psycopg.AsyncConnection, draft_id: str) -> None:
-    await db.execute("DELETE FROM drafts WHERE id = %s", (draft_id,))
-    for table in CHECKPOINTS:
-        await db.execute(f"DELETE FROM {table} WHERE thread_id = %s".encode(), (draft_id,))
 
 
 async def _checkpoint_tables(url: str) -> None:
     """LangGraph creates and upgrades its own tables; the app never does.
+
+    Each of their rows is tied to its draft, so deleting a draft deletes its work, and a write that a
+    hung-up step left running is refused however late it lands.
 
     Its setup builds indexes CONCURRENTLY, so it cannot run inside a transaction. One migrator at a
     time holds a transaction lock beside it. The index build waits for every snapshot, so nobody
@@ -321,6 +316,12 @@ async def _checkpoint_tables(url: str) -> None:
             url, autocommit=True, prepare_threshold=None, row_factory=dict_row
         ) as db:
             await AsyncPostgresSaver(db).setup()
+            for table in CHECKPOINTS:
+                await db.execute(
+                    f"DO $$ BEGIN ALTER TABLE {table} ADD CONSTRAINT of_a_draft FOREIGN KEY (thread_id)"
+                    " REFERENCES drafts (id) ON DELETE CASCADE;"
+                    " EXCEPTION WHEN duplicate_object THEN NULL; END $$".encode()
+                )
 
 
 async def migrate(url: str) -> list[str]:
@@ -355,11 +356,7 @@ async def cleanup(url: str) -> dict[str, int]:
         "drafts": ("DELETE FROM drafts WHERE created_at < now() - %s", KEEP_DRAFT),
     }
     async with await psycopg.AsyncConnection.connect(url, prepare_threshold=None) as db:
-        counts = {table: (await db.execute(sql, (age,))).rowcount for table, (sql, age) in expired.items()}
-        for table in CHECKPOINTS:  # of the drafts just deleted, and any a cut-off step left behind
-            orphans = f"DELETE FROM {table} c WHERE NOT EXISTS (SELECT 1 FROM drafts d WHERE d.id = c.thread_id)"
-            await db.execute(orphans.encode())
-        return counts
+        return {table: (await db.execute(sql, (age,))).rowcount for table, (sql, age) in expired.items()}
 
 
 def main(argv: list[str] | None = None) -> int:

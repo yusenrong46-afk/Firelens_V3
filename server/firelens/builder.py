@@ -59,6 +59,7 @@ in `note`. The people on a board are the staff who look after it.
 
 MAX_OUTPUT = 8000  # tokens: a board of fifty buildings is a long reply
 FREE = ("title", "name", "role", "phone", "detail", "address", "text")  # what a model can type
+PROSE = ("detail", "text")  # of those, what reads as a sentence about a place
 HIDDEN = "[hidden]"
 STAND_IN = Spot(label="-", lat=50, lon=-120)  # for trying operations before any address is looked up
 
@@ -108,7 +109,7 @@ class State(TypedDict, total=False):
     usd: float
     text: str | None  # this step: what they typed
     choices: dict[str, Any] | None  # this step: their answers, by site name
-    said: list[str]  # everything they typed
+    said: list[str]  # their request and corrections; a typed address is kept in `ops`
     ops: list[dict[str, Any]]  # as the model sent them, without points
     spots: dict[str, dict[str, Any]]  # points found or chosen, by site and address
     note: str
@@ -212,6 +213,11 @@ def _told(board: Board) -> dict[str, Any]:
     }
 
 
+def _bare(text: str) -> str:
+    """Only the words, for comparing."""
+    return f" {' '.join(''.join(c if c.isalnum() else ' ' for c in text.casefold()).split())} "
+
+
 def _unfit(what: str, text: str | None, words: str) -> list[str]:
     """Why a model may not write this: a safety verdict, a fire status, or a number nobody gave."""
     if not text:
@@ -219,11 +225,7 @@ def _unfit(what: str, text: str | None, words: str) -> list[str]:
     if "\x00" in text or HIDDEN in text:
         return [f"{what}: leave that text as it is; part of it is hidden from you."]
     found = Ledger().problems(text, words)
-
-    def bare(s: str) -> str:
-        return f" {' '.join(''.join(c if c.isalnum() else ' ' for c in s.casefold()).split())} "
-
-    if bare(text) in bare(words):  # the person's own words, such as a building called Nine Homes
+    if _bare(text) in _bare(words):  # the person's own words, such as a building called Nine Homes
         found = [p for p in found if "typed as a word" not in p]
     return [f"{what}: {p.split(' Use ')[0]}" for p in found]  # there are no slots here
 
@@ -240,7 +242,11 @@ def _problems(p: Proposal, base: Board, said: list[str]) -> list[str]:
         if isinstance(o, AddSite) and not o.address:
             found.append(f"“{o.name}” has no address. Give the one they wrote, or leave it out and say so.")
         for name in FREE:
-            found += _unfit(f"{o.op} {name}", getattr(o, name, None), words)
+            text = getattr(o, name, None)
+            found += _unfit(f"{o.op} {name}", text, words)
+            # The ledger knows "it is safe", not "the building is safe". Only records speak of a place.
+            if name in PROSE and " safe " in _bare(text or ""):
+                found.append(f"{o.op} {name}: never call anything safe. Leave that out.")
     if sum(bool(_address(o)) for o in p.ops) > MAX_SITES:
         found.append(f"A board holds at most {MAX_SITES} sites.")
     if not found:  # try it now, so nobody is asked about an address in a proposal that would fail
@@ -265,8 +271,8 @@ def _refused(messages: list[Message], reply: Reply, problems: list[str]) -> list
         except ValueError:
             arguments = "{}"  # providers reject a history holding broken JSON
         calls.append({"id": c.id, "type": "function", "function": {"name": c.name, "arguments": arguments}})
-    results = [{"role": "tool", "tool_call_id": c.id, "content": json.dumps({"error": fix})}
-               for c in reply.tool_calls]
+    results = [{"role": "tool", "tool_call_id": c.id, "content": json.dumps({"error": "See the first." if i else fix})}
+               for i, c in enumerate(reply.tool_calls)]
     return [*messages, {"role": "assistant", "content": reply.text or None, "tool_calls": calls}, *results]
 
 
@@ -278,9 +284,8 @@ async def _begin(state: State) -> Command[Literal["gate", "locate"]]:
     for name, choice in (state.get("choices") or {}).items():
         address = next(q["address"] for q in shown["sites"] if q["name"] == name)
         if isinstance(choice, str):  # another address, in their words, looked up like any other
-            said.append(choice)
             ops = [
-                {**raw, "address": choice} if (_site(o, base), _address(o)) == (name, address) else raw
+                {**raw, "address": choice} if _address(o) == address and _site(o, base) == name else raw
                 for raw, o in zip(ops, _OPS.validate_python(ops), strict=True)
             ]
         else:  # one of the places offered; the route has checked that it was
@@ -301,9 +306,13 @@ async def _begin(state: State) -> Command[Literal["gate", "locate"]]:
 
 
 async def _gate(state: State, *, runtime: Runtime[Context]) -> Command[Literal["plan", "__end__"]]:
-    """A call is counted before it is made, so a step that is cut off has still used one."""
+    """A call is counted before it is made, so a step that is cut off has still used one.
+
+    After the first, a call is made only if the longest reply it could give still fits the cap.
+    """
     limits = runtime.context.settings
-    if state["calls"] >= limits.max_build_calls or state["usd"] >= limits.build_usd:
+    reply = MAX_OUTPUT * limits.tiers[state["tier"]].usd_per_m_out / 1e6 if state["calls"] else 0.0
+    if state["calls"] >= limits.max_build_calls or state["usd"] + reply >= limits.build_usd:
         return _fail(state["why"] or SPENT)
     return Command(goto="plan", update={"calls": state["calls"] + 1})
 
@@ -328,12 +337,14 @@ async def _plan(state: State, *, runtime: Runtime[Context]) -> Command[Literal["
             return _fail(UNREACHED)
         return Command(goto="gate", update={"tier": "main", "why": UNREACHED})
     usd = state["usd"] + reply.usd
-    call = next((c for c in reply.tool_calls if c.name == "propose"), None)
-    problems = ["Call `propose` with the operations."]
-    if call:
+    calls = [c for c in reply.tool_calls if c.name == "propose"]
+    problems = ["Call `propose` once, with every operation."]
+    if len(calls) == 1:
         try:
-            proposal = Proposal.model_validate_json(call.arguments)
-            problems = _problems(proposal, Board.model_validate(state["base"]), state["said"])
+            proposal = Proposal.model_validate_json(calls[0].arguments)
+            addresses = [o.get("address", "") for o in state["ops"]]  # theirs to repeat
+            problems = _problems(
+                proposal, Board.model_validate(state["base"]), [*state["said"], *addresses])
         except ValidationError as error:
             problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}." for e in error.errors()[:5]]
     if problems:
@@ -494,32 +505,51 @@ async def read(graph: Any, thread: str) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Result:
-    type: Literal["preview", "question", "failed"]
-    board: Board | None = None  # as it would be saved
+    type: Literal["preview", "question", "unchanged", "failed"]
+    board: Board | None = None  # as it would be saved; "unchanged": as it stays
     ops: list[Op] = field(default_factory=list)  # with their points, ready for `board.apply`
     changes: list[str] = field(default_factory=list)
     note: str = ""
-    questions: list[dict[str, Any]] = field(default_factory=list)  # name, address, candidates
-    message: str = ""  # why it failed
+    questions: list[dict[str, Any]] = field(default_factory=list)  # still open: name, address, candidates
+    message: str = ""  # what the person is told when nothing is proposed
+    asked: tuple[str, ...] = ()  # every site they were asked about
     calls: int = 0
     usd: float = 0.0
 
 
 async def draft(
-    request: str, board: Board | None, model: Model, places: Places, settings: Settings
+    request: str, board: Board | None, model: Model, places: Places, settings: Settings,
+    answers: dict[str, str] | None = None,
 ) -> Result:
-    """One request through the same graph with no HTTP and no database, for the evaluation."""
-    graph = compiled(InMemorySaver())
+    """A request through the same graph with no HTTP and no database, for the evaluation.
+
+    `answers` are what the person replies when asked, by site name: an offered candidate's label, or
+    another address. Each is given once; a site with no answer leaves the result a question.
+    """
+    graph, replies, asked = compiled(InMemorySaver()), dict(answers or {}), []
     inputs = start(request, board, None if board is None else 1)
-    async for _ in run(graph, "eval", inputs, Context(model, places, settings)):
-        pass
-    values = await read(graph, "eval")
-    cost: dict[str, Any] = {"calls": values["calls"], "usd": values["usd"]}
-    if values["failure"]:
-        return Result("failed", message=values["failure"], **cost)
-    shown = values["shown"]
-    if shown["type"] == "question":
-        return Result("question", questions=shown["sites"], note=shown["note"], **cost)
+    while True:
+        async for _ in run(graph, "eval", inputs, Context(model, places, settings)):
+            pass
+        values = await read(graph, "eval")
+        shown = values["shown"]
+        if values["failure"] or shown["type"] != "question":
+            break
+        asked += [q["name"] for q in shown["sites"] if q["name"] not in asked]
+        choices = {
+            q["name"]: next((c for c in q["candidates"] if c["label"] == reply), reply)
+            for q in shown["sites"] if (reply := replies.pop(q["name"], None))
+        }
+        if not choices:
+            break
+        inputs = {"text": None, "choices": choices}
     base = Board.model_validate(values["base"])
+    common: dict[str, Any] = {"asked": tuple(asked), "calls": values["calls"], "usd": values["usd"]}
+    if failure := values["failure"]:
+        if failure.startswith(NOTHING):
+            return Result("unchanged", base, note=values["note"], message=failure, **common)
+        return Result("failed", message=failure, **common)
+    if shown["type"] == "question":
+        return Result("question", note=shown["note"], questions=shown["sites"], **common)
     return Result("preview", Board.model_validate(shown["board"]), located(shown, base),
-                  shown["changes"], shown["note"], **cost)
+                  shown["changes"], shown["note"], **common)
