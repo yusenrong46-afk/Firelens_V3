@@ -76,7 +76,7 @@
   licence: own-words
   reviewed: false
 - id: pets
-  title: Getting pets ready for an evacuation
+  title: Getting cats, dogs and other pets ready for an evacuation
   text: >-
     Keep carriers, leashes, food, water, medication and vaccination records together. Ask ahead which friends, hotels or
     kennels take pets, because not every reception centre can. Take pets with you when you leave.
@@ -84,7 +84,7 @@
   licence: own-words
   reviewed: false
 - id: livestock
-  title: Moving horses and other livestock
+  title: Moving horses, cattle and other livestock
   text: >-
     Moving livestock takes far longer than moving people, so arrange trailers and a host site early, and start during an
     alert rather than an order. Keep identification and feed records ready. Your local authority can tell you what help
@@ -93,7 +93,7 @@
   licence: own-words
   reviewed: false
 - id: mobility-medical
-  title: Leaving with a disability, medical equipment or oxygen
+  title: Leaving with a disability, wheelchair, medical equipment or oxygen
   text: >-
     Arrange in advance who will help you leave and what vehicle fits your equipment. Ask your supplier or care team about
     portable oxygen, spare batteries, refills and refrigerated medication. Leave early if moving takes you longer. If you
@@ -110,7 +110,7 @@
   licence: own-words
   reviewed: false
 - id: evacuee-support
-  title: Help with lodging, food and clothing after you leave
+  title: Where to stay after you leave, and help with lodging, food and clothing
   text: >-
     People ordered out of their homes may be able to get short-term help with lodging, food and clothing through
     Emergency Support Services. Your local authority or EmergencyInfoBC will say how to register and whether a reception
@@ -136,7 +136,7 @@
   licence: own-words
   reviewed: false
 - id: property-manager
-  title: Preparing a rental building or strata for wildfire
+  title: Property managers and landlords, preparing an apartment building, rental or strata
   text: >-
     Keep a current list of who is responsible for each building and how to reach them. Ask residents ahead of time who
     would need help to leave. Know where shut-offs are, keep exits and fire lanes clear, and decide how you will send
@@ -186,7 +186,7 @@
   licence: own-words
   reviewed: false
 - id: contacts
-  title: Who to contact
+  title: Who to contact, and emergency numbers
   text: >-
     In danger, call 911. For orders and alerts, use EmergencyInfoBC and your local authority. For fire status, use the
     BC Wildfire Service map.

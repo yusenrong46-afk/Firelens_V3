@@ -62,17 +62,13 @@ OFF_TOPIC: list[str] = [
 # embeddings: keyword search is not to be patched with synonyms until these pass.
 KNOWN_MISSES: list[tuple[str, str]] = [
     # No word in common with the passage.
-    ("evacuating with cattle", "livestock"),
     ("grandpa uses a wheelchair", "mobility-medical"),
     ("where can we sleep after being evacuated", "evacuee-support"),
     ("lanscaping for fire saftey", "yard"),
-    ("whats the emergency number", "contacts"),
     # Some word in common, too little of the question to clear the floor.
     ("is this map up to date", "record-lag"),
-    ("what do i do with my cat if we evacuate", "pets"),
     ("i dont drive how do i get out", "no-vehicle"),
     ("how far should i cut back trees", "yard"),
-    ("i manage an apartment building how do we get ready", "property-manager"),
     ("is the smoke bad for my baby", "smoke"),
     ("which air purifier for the bedroom", "clean-air-room"),
 ]
