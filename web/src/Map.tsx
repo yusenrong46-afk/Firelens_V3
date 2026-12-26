@@ -13,6 +13,8 @@ type Props = {
   data: MapData | null; focus: Focus | null; pin: Place | null; saved: Place[];
   onPin?: (place: Place) => void; onAsk?: (question: string) => void;
   sites?: Site[]; onSite?: (id: string) => void;
+  /** The ids of the sites that are off the map, after each move and when the sites change. */
+  onView?: (hidden: string[]) => void;
 };
 type Gl = { ml: typeof MapLibre; map: MapLibre.Map };
 type Official = MapData["features"][number];
@@ -185,14 +187,14 @@ function Records({ data, onPick, onAsk }: { data: MapData | null; onPick?: (reco
 
 const LINK = { target: "_blank", rel: "noreferrer" };
 
-export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }: Props) {
+export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite, onView }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDetailsElement>(null);
   const gl = useRef<Gl | null>(null);
   const popup = useRef<MapLibre.Popup | null>(null);
   const flown = useRef(0);
-  const latest = useRef({ data, onPin, onAsk, onSite, sites });
-  latest.current = { data, onPin, onAsk, onSite, sites };
+  const latest = useRef({ data, onPin, onAsk, onSite, onView, sites });
+  latest.current = { data, onPin, onAsk, onSite, onView, sites };
   const [made, setMade] = useState(false);
   const [styles, setStyles] = useState(0); // counts style loads: the first, and one after a lost context returns
   const [drawn, setDrawn] = useState(false); // until then an empty map must not be read as "no records"
@@ -357,10 +359,10 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
     return () => marks.forEach((m) => m.remove());
   }, [made, numbered]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { // a new focus moves the map, once
+  useEffect(() => { // a new focus moves the map, once; a focus on nothing shows all the sites again
     const map = gl.current?.map;
     if (!map || !focus || flown.current === focus.n) return;
-    const around = focusBox(focus, latest.current.data);
+    const around = focusBox(focus, latest.current.data) ?? extent((latest.current.sites ?? []).map((s) => [s.lon, s.lat]));
     if (around) { flown.current = focus.n; show(map, around); }
   }, [made, focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -369,6 +371,24 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
     const map = gl.current?.map, around = extent((sites ?? []).map((s) => [s.lon, s.lat]));
     if (map && !focus && around) show(map, around);
   }, [made, spread]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const map = gl.current?.map;
+    if (!map) return;
+    const tell = () => {
+      const { sites, onView } = latest.current;
+      if (!onView) return;
+      const bounds = map.getBounds(), { clientWidth: w, clientHeight: h } = map.getContainer();
+      onView((sites ?? []).filter(({ lon, lat }) => {
+        const { x, y } = map.project([lon, lat]);
+        // The bounds alone are too generous on a tipped map, and the screen position alone behind its horizon.
+        return !(bounds.contains([lon, lat]) && x >= 0 && x <= w && y >= 0 && y <= h);
+      }).map((s) => s.id));
+    };
+    map.on("moveend", tell);
+    if (!map.isMoving()) tell(); // a map on its way says when it gets there
+    return () => { map.off("moveend", tell); };
+  }, [made, numbered]);
 
   useEffect(() => { // a printed WebGL canvas comes out blank: print a still of it, the same size so markers line up
     let picture: HTMLImageElement | null = null;

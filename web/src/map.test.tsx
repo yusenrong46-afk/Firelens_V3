@@ -23,6 +23,7 @@ vi.mock("maplibre-gl", () => {
     addSource = vi.fn((id: string, spec: object) => { this.sources[id] = spec; });
     constructor(readonly options: any) {
       if (fake.noWebGL) throw new Error("Failed to initialize WebGL");
+      Object.defineProperties(options.container, { clientWidth: { value: 400 }, clientHeight: { value: 300 } });
       this.sources = { ...options.style.sources };
       this.layers = [...options.style.layers];
       fake.maps.push(this);
@@ -31,6 +32,12 @@ vi.mock("maplibre-gl", () => {
       if (!listener) (this.listeners[type] ??= []).push(layer as () => void);
     }
     once(type: string, listener: () => void) { this.on(type, listener); }
+    off(type: string, listener: () => void) { this.listeners[type] = this.listeners[type]!.filter((f) => f !== listener); }
+    offScreen: number[] = []; // longitudes of places off to one side
+    outOfBounds: number[] = [];
+    project([lon]: number[]) { return { x: this.offScreen.includes(lon!) ? -5 : 10, y: 10 }; }
+    getBounds() { return { contains: ([lon]: number[]) => !this.outOfBounds.includes(lon!) }; }
+    isMoving() { return false; }
     emit(type: string, event?: object) { act(() => this.listeners[type]?.forEach((f) => f(event))); }
     addLayer(layer: { id: string }, before: string) {
       this.layers.splice(this.layers.findIndex((l) => l.id === before), 0, layer);
@@ -306,6 +313,24 @@ test("3D is off until asked for, then tips the map, and goes back", async () => 
   expect(map.setTerrain).toHaveBeenLastCalledWith(null);
   expect(map.easeTo).toHaveBeenLastCalledWith({ pitch: 0, bearing: 0, duration: 0 });
   expect(map.addSource.mock.calls.filter((c: unknown[]) => c[0] === "terrain")).toHaveLength(1);
+});
+
+test("says which sites are off the map, after a move and when the sites change", async () => {
+  const site = (id: string, lon: number): Site => ({ id, n: 1, name: id, lat: 50, lon, level: "nothing_found" });
+  const sites = [site("a", -119), site("b", -120)], onView = vi.fn();
+  const { map, view } = await mapped({ sites, onView });
+  expect(onView).toHaveBeenLastCalledWith([]);
+  map.offScreen = [-120];
+  map.emit("moveend");
+  expect(onView).toHaveBeenLastCalledWith(["b"]);
+  map.outOfBounds = [-121]; // projects onto the screen, but is not within what the map shows
+  view.rerender(<FireMap {...props} sites={[...sites, site("c", -121)]} onView={onView} />);
+  expect(onView).toHaveBeenLastCalledWith(["b", "c"]);
+  map.fitBounds.mockClear();
+  view.rerender(<FireMap {...props} sites={[...sites, site("c", -121)]} onView={onView} focus={{ refs: [], n: 1 }} />);
+  const [[west], [east]] = map.fitBounds.mock.lastCall[0];
+  expect(west).toBeLessThan(-121);
+  expect(east).toBeGreaterThan(-119);
 });
 
 test("sites are numbered buttons that do not drop a pin, and the map fits them", async () => {
