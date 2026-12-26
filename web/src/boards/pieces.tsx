@@ -141,12 +141,12 @@ export function MapPane({ data, sites, near, onSite }: {
 
   return (
     <div ref={pane} className={`pane ${off.length ? "chipped" : ""}`}>
-      <FireMap data={data} focus={focus} pin={null} saved={NOBODY_SAVED} sites={sites} onSite={onSite} onView={setHidden} />
       {off.length > 0 && (
         <button type="button" className="offview" onClick={() => setFocus((f) => ({ refs: [], n: (f?.n ?? 0) + 1 }))}>
           {offView(off)} Show all
         </button>
       )}
+      <FireMap data={data} focus={focus} pin={null} saved={NOBODY_SAVED} sites={sites} onSite={onSite} onView={setHidden} />
     </div>
   );
 }

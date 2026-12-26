@@ -351,7 +351,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
             <p className="soft">A board shows official records. It does not say any building is safe.</p>
             {narrow && <>
               <div className="row">{actions}</div>
-              <p className="soft">In danger? Call <a href="tel:911">911</a>. Orders and alerts: <a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">EmergencyInfoBC</a></p>
+              <p className="soft emergency">In danger? Call <a href="tel:911">911</a>. Orders and alerts: <a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">EmergencyInfoBC</a></p>
               <nav className="row" aria-label="Pages"><a href="/">Map</a><a href="/boards">Boards</a></nav>
             </>}
           </div>
