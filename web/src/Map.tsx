@@ -111,7 +111,7 @@ function watch(map: MapLibre.Map, setBroken: (broken: boolean) => void, setBackg
   // Listening also keeps MapLibre from printing tile addresses, which say where someone is looking.
   map.on("error", (e) => {
     const id = (e as { sourceId?: string }).sourceId;
-    if (id === "ev" || id === "fi" || id === "pe") setBroken(true);
+    if (id === "ev" || id === "ev-at" || id === "fi" || id === "pe") setBroken(true);
     else if (id) { failed.add(id); report(); }
   });
   map.on("sourcedata", (e) => { if (e.tile && e.tile.state !== "errored") { got.add(e.sourceId); report(); } });
@@ -226,12 +226,14 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
     popup.current?.remove();
     const { data, onPin } = latest.current;
     const { lng, lat } = e.lngLat;
-    const refs = new Set(map.queryRenderedFeatures(e.point, { layers: CLICKABLE }).map((f) => f.properties.ref));
+    const found = map.queryRenderedFeatures(e.point, { layers: CLICKABLE });
+    const refs = new Set(found.map((f) => f.properties.ref));
     const hits = (data?.features ?? []).filter((f) => refs.has(f.properties.ref)).sort((a, b) => rank(a.properties) - rank(b.properties));
     const top = hits[0];
     if (top) open(hits, top.geometry.type === "Point" ? (top.geometry.coordinates as [number, number]) : [lng, lat]);
-    // A tap on a fire asks about the fire. A tap anywhere else, an area included, checks that spot.
-    if (!hits.some((f) => f.properties.layer === "fires") && inBC(lat, lng))
+    // A tap on a fire asks about the fire, and one on an area's sign about the area: the sign is not where
+    // the person is. A tap anywhere else, inside an area included, checks that spot.
+    if (!hits.some((f) => f.properties.layer === "fires") && !found.some((f) => f.layer.id === "ev-at") && inBC(lat, lng))
       onPin?.({ label: "your pin", lat: +lat.toFixed(5), lon: +lng.toFixed(5), exact: true });
   }
 
@@ -294,7 +296,8 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
           map.on("mouseenter", layer, (e) => {
             const p = e.features?.[0]?.properties;
             map.getCanvas().style.cursor = "pointer";
-            map.getCanvas().title = layer.startsWith("fi") && p ? `${p.name}, ${p.status}` : "";
+            map.getCanvas().title = !p ? "" : layer === "ev-at" ? `Evacuation ${p.status}: ${p.name}`
+              : layer.startsWith("fi") ? `${p.name}, ${p.status}` : "";
           });
           map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; map.getCanvas().title = ""; });
         }
@@ -427,8 +430,8 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
               <li><img src={ICONS.ooc.url} alt="" />Out of Control</li>
               <li><img src={ICONS.held.url} alt="" />Being Held</li>
               <li><img src={ICONS.under.url} alt="" />Under Control</li>
-              <li><span className="swatch order" />Order</li>
-              <li><span className="swatch alert" />Alert</li>
+              <li><img src={ICONS.order.url} alt="" /><span className="swatch order" />Order</li>
+              <li><img src={ICONS.alert.url} alt="" /><span className="swatch alert" />Alert</li>
               <li><span className="swatch perimeter" />Mapped perimeter</li>
             </ul>
           </details>

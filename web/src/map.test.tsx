@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, test, vi } from "vitest";
 import type { FeatureProps, MapData } from "./api";
 import { FireMap, type Site } from "./Map";
+import { ICONS, recordData } from "./mapStyle";
 
 /** Enough of MapLibre to see what the component asks of it; the real one needs WebGL. */
-const fake = vi.hoisted(() => ({ maps: [] as any[], hits: [] as string[], noWebGL: false }));
+// A hit is a record's ref on its drawn shape, or ["ref", "ev-at"] on the sign that stands for an area.
+const fake = vi.hoisted(() => ({ maps: [] as any[], hits: [] as (string | [string, string])[], noWebGL: false }));
 
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 vi.mock("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url", () => ({ default: "worker.js" }));
@@ -37,7 +39,12 @@ vi.mock("maplibre-gl", () => {
       const source = this.sources[id];
       return source && { setData: (data: object) => { source.data = data; } };
     }
-    queryRenderedFeatures() { return fake.hits.map((ref) => ({ properties: { ref } })); }
+    queryRenderedFeatures() {
+      return fake.hits.map((hit) => {
+        const [ref, id] = typeof hit === "string" ? [hit, "or-f"] : hit;
+        return { properties: { ref }, layer: { id } };
+      });
+    }
     getContainer() { return this.options.container as HTMLElement; }
     getCanvas() { return this.canvas; }
     getBearing() { return 0; }
@@ -102,8 +109,9 @@ test("records are in the first style, which asks nothing of any other host", asy
   expect(style.sources.ev.data.features.map((f: any) => f.properties.ref)).toEqual(["evac:2", "evac:1"]);
   expect(style.sources.fi.data.features.map((f: any) => f.properties.ref)).toEqual(["fire:1"]);
   expect(style.sources.pe.data.features.map((f: any) => f.properties.ref)).toEqual(["per:1"]);
+  expect(style.sources["ev-at"].data.features.map((f: any) => f.properties.ref)).toEqual(["evac:2", "evac:1"]);
   const drawn = style.layers.map((l: any) => l.id);
-  expect(drawn).toEqual(expect.arrayContaining(["or-f", "or-l", "al-f", "al-l", "pe-f", "fi"]));
+  expect(drawn).toEqual(expect.arrayContaining(["or-f", "or-l", "al-f", "al-l", "pe-f", "fi", "ev-at"]));
   expect(map.addSource).not.toHaveBeenCalled();
 
   map.emit("load"); // only now the background, and all of it under the records
@@ -207,6 +215,60 @@ test("a tap drops a pin only inside B.C., rounded, and a tap on a fire does not"
   fake.hits = ["evac:1"]; // an area does not stop someone checking a spot inside it
   click(map, 49.8, -119.7);
   expect(onPin).toHaveBeenCalledTimes(2);
+});
+
+/** Whether a point is inside a ring, by counting the edges to its east. */
+const insideRing = ([x, y]: number[], ring: number[][]) => ring.slice(1).reduce((inside, [bx, by], i) => {
+  const [ax, ay] = ring[i]!;
+  return (ay! <= y!) !== (by! <= y!) && x! < ax! + ((y! - ay!) / (by! - ay!)) * (bx! - ax!) ? !inside : inside;
+}, false);
+
+test("each area has a sign at a point inside it, until the area is large enough to read", () => {
+  // A U, whose middle is outside it; an area with a hole in its middle; one in two parts, the second far larger.
+  const u = [[0, 50], [3, 50], [3, 53], [2, 53], [2, 51], [1, 51], [1, 53], [0, 53], [0, 50]];
+  const square = (w: number, s: number, d: number) => [[w, s], [w + d, s], [w + d, s + d], [w, s + d], [w, s]];
+  const shapes: Record<string, GeoJSON.Geometry> = {
+    "evac:u": { type: "Polygon", coordinates: [u] },
+    "evac:holed": { type: "Polygon", coordinates: [square(10, 50, 3), square(11, 51, 1)] },
+    "evac:two": { type: "MultiPolygon", coordinates: [[square(20, 50, 0.01)], [square(30, 50, 2)]] },
+    "evac:small": { type: "Polygon", coordinates: [square(-119.8, 49.7, 0.01)] },
+  };
+  const features = Object.entries(shapes).map(([ref, geometry]) => ({ ...record(ref, "evacuations", ref, "Order"), geometry }));
+  const signs = recordData([...features, record("fire:1", "fires", "Ridge", "Out of Control")], new Set())["ev-at"].features;
+  const at = Object.fromEntries(signs.map((f: any) => [f.properties.ref, f.geometry.coordinates]));
+  expect(Object.keys(at)).toEqual(Object.keys(shapes));
+  expect(insideRing(at["evac:u"], u)).toBe(true);
+  expect(insideRing(at["evac:holed"], square(10, 50, 3))).toBe(true);
+  expect(insideRing(at["evac:holed"], square(11, 51, 1))).toBe(false);
+  expect(insideRing(at["evac:two"], square(30, 50, 2))).toBe(true);
+  expect(insideRing(at["evac:small"], square(-119.8, 49.7, 0.01))).toBe(true);
+  const upto = Object.fromEntries(signs.map((f: any) => [f.properties.ref, f.properties.upto]));
+  expect(upto["evac:two"]).toBeLessThan(6); // 2 degrees wide: readable on the province view
+  expect(upto["evac:small"]).toBeGreaterThan(10); // a few streets: a sign until well zoomed in
+});
+
+test("signs lie over the fires, orders over alerts, none is dropped, and the legend shows them", async () => {
+  const { map } = await mapped();
+  const layers = map.options.style.layers;
+  const sign = layers.find((l: any) => l.id === "ev-at");
+  expect(layers.indexOf(sign)).toBeGreaterThan(layers.findIndex((l: any) => l.id === "fi"));
+  expect(sign.layout["icon-allow-overlap"]).toBe(true);
+  expect(sign.layout["icon-image"]).toEqual(["match", ["get", "status"], "Order", "order", "alert"]);
+  expect(sign.layout["symbol-sort-key"]).toEqual(["match", ["get", "status"], "Order", 1, 0]);
+  expect(sign.filter).toEqual(["<", ["zoom"], ["get", "upto"]]);
+  expect(ICONS.order.url).not.toBe(ICONS.alert.url);
+  const legend = screen.getByRole("list", { name: "Map legend" });
+  const shown = within(legend).getAllByRole("presentation").map((i) => i.getAttribute("src"));
+  expect(shown).toEqual(expect.arrayContaining([ICONS.order.url, ICONS.alert.url]));
+});
+
+test("a tap on an area's sign opens the area and does not drop a pin there", async () => {
+  const onPin = vi.fn();
+  const { map } = await mapped({ onPin });
+  fake.hits = [["evac:1", "ev-at"]];
+  click(map, 49.8, -119.7);
+  expect(map.getContainer().querySelector(".popup strong")?.textContent).toBe("Evacuation Order: South");
+  expect(onPin).not.toHaveBeenCalled();
 });
 
 test("3D is off until asked for, then tips the map, and goes back", async () => {

@@ -22,7 +22,8 @@ export const TERRAIN: SourceSpecification = {
   encoding: "terrarium", tileSize: 256, maxzoom: 12,
 };
 
-// Fire stages differ by shape as well as colour: filled, thick ring, ring with a dot.
+// Fire stages differ by shape as well as colour: filled, thick ring, ring with a dot. The signs that stand
+// for an evacuation area differ from those and from each other: eight sides for an order, three for an alert.
 const svg = (size: number, body: string) => ({
   size,
   url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
@@ -33,6 +34,8 @@ export const ICONS = {
   ooc: svg(40, `<circle cx="20" cy="20" r="18" fill="#c62d00" stroke="#fff" stroke-width="3"/><path d="${FLAME}" fill="#fff" transform="translate(3.4 2.6) scale(.83)"/>`),
   held: svg(40, `<circle cx="20" cy="20" r="15" fill="#fff" stroke="#c62d00" stroke-width="5"/><path d="${FLAME}" fill="#c62d00" transform="translate(6 5) scale(.7)"/>`),
   under: svg(40, `<circle cx="20" cy="20" r="12" fill="#fff" stroke="#55605f" stroke-width="4"/><circle cx="20" cy="20" r="4.5" fill="#55605f"/>`),
+  order: svg(30, `<path d="M9 2h12l7 7v12l-7 7H9l-7-7V9z" fill="#a50d26" stroke="#fff" stroke-width="3"/><path d="M13 7h4l-.8 10h-2.4zM15 19a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z" fill="#fff"/>`),
+  alert: svg(30, `<path d="M15 3 28 26.5H2z" fill="#ffc53d" stroke="#14181a" stroke-width="2.5" stroke-linejoin="round"/><path d="M13.5 11h3l-.5 8h-2zM15 20.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6z" fill="#14181a"/>`),
   hatch: svg(16, `<path d="M-4 12 12-4M0 20 20 0" stroke="#7a4b00" stroke-width="2.4" opacity=".6"/>`),
   burn: svg(12, `<circle cx="3" cy="3" r="1.3" fill="#7a2400"/><circle cx="9" cy="9" r="1.3" fill="#7a2400"/>`),
 };
@@ -57,6 +60,38 @@ const lin = (...stops: Stops) => ["interpolate", ["linear"], ["zoom"], ...stops]
 const is = (property: string, value: string | boolean) => ["==", ["get", property], value] as unknown as ExpressionSpecification;
 const cls = (...classes: string[]) => ["match", ["get", "class"], classes, true, false] as unknown as ExpressionSpecification;
 
+/**
+ * Where the sign for an area goes, a point inside its largest part, and the zoom at which that part is
+ * about 32 pixels across and speaks for itself.
+ */
+function signAt(shape: GeoJSON.Geometry): { at: number[]; upto: number } | null {
+  const parts = (g: GeoJSON.Geometry): number[][][][] =>
+    g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates
+    : g.type === "GeometryCollection" ? g.geometries.flatMap(parts) : [];
+  const box = (ring: number[][]) => {
+    const x = ring.map((p) => p[0]!), y = ring.map((p) => p[1]!);
+    return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] as const;
+  };
+  const size = ([w, s, e, n]: readonly [number, number, number, number]) => (e - w) * (n - s);
+  const rings = parts(shape).filter((p) => p[0]?.length).sort((a, b) => size(box(b[0]!)) - size(box(a[0]!)))[0];
+  if (!rings) return null;
+  const [w, s, e, n] = box(rings[0]!);
+  // The middle of the widest stretch of the area along its middle latitude: inside, whatever its shape.
+  const y = (s + n) / 2;
+  const crossings = rings.flatMap((ring) => ring.slice(1).flatMap((b, i) => {
+    const [ax, ay] = ring[i] as [number, number], [bx, by] = b as [number, number];
+    return (ay <= y) !== (by <= y) ? [ax + ((y - ay) / (by - ay)) * (bx - ax)] : [];
+  })).sort((a, b) => a - b);
+  let at = rings[0]![0]!, widest = 0;
+  for (let i = 0; i + 1 < crossings.length; i += 2) {
+    const [from, to] = [crossings[i]!, crossings[i + 1]!];
+    if (to - from > widest) [at, widest] = [[(from + to) / 2, y], to - from];
+  }
+  const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+  const across = Math.max((e - w) / 360, mercator(n) - mercator(s), 1e-9); // as a share of the world's width
+  return { at, upto: Math.log2(32 / (512 * across)) };
+}
+
 /** What the map draws from the records: only what styling and clicking need. `on` marks a focused record. */
 export function recordData(features: MapData["features"], on: ReadonlySet<string>) {
   const layer = (name: string): GeoJSON.FeatureCollection => ({
@@ -66,18 +101,25 @@ export function recordData(features: MapData["features"], on: ReadonlySet<string
       return { type: "Feature", geometry: f.geometry, properties: { ref, name: label, status, on: on.has(ref) } };
     }),
   });
-  const fires = layer("fires");
+  const fires = layer("fires"), areas = layer("evacuations");
+  const signs: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: areas.features.flatMap((f) => {
+      const sign = signAt(f.geometry);
+      return sign ? [{ type: "Feature", geometry: { type: "Point", coordinates: sign.at }, properties: { ...f.properties, upto: sign.upto } }] : [];
+    }),
+  };
   // Names have a source of their own: a tile waits for its fonts, and the icons must not.
-  return { pe: layer("perimeters"), ev: layer("evacuations"), fi: fires, "fi-name": fires };
+  return { pe: layer("perimeters"), ev: areas, "ev-at": signs, fi: fires, "fi-name": fires };
 }
 
 /** Where a click finds a record. */
-export const CLICKABLE = ["fi", "fi-name", "or-f", "al-f", "pe-f"];
+export const CLICKABLE = ["ev-at", "fi", "fi-name", "or-f", "al-f", "pe-f"];
 const FIRST_AREA = "pe-f", FIRST_POINT = "fi-on"; // the background goes under the first, labels under the second
 
 const ORDER = is("status", "Order"), ALERT = is("status", "Alert");
 const thick = (focused: number, usual: number) => ["case", is("on", true), focused, usual] as unknown as ExpressionSpecification;
-const stage = (...pairs: (string | number)[]) =>
+const byStatus = (...pairs: (string | number)[]) =>
   ["match", ["get", "status"], ...pairs] as unknown as ExpressionSpecification;
 const edge = { "line-join": "round" } as const;
 
@@ -100,15 +142,23 @@ const RECORDS: LayerSpecification[] = [
       "text-field": ["step", ["zoom"], "", 6.4, ["get", "name"]], "text-font": ["Noto Sans Bold"], "text-size": 13,
       // Far enough down to clear its own icon, and the ring when focused: closer, and it is never drawn.
       "text-offset": ["case", is("on", true), ["literal", [0, 2.4]], ["literal", [0, 1.9]]],
-      "text-anchor": "top", "symbol-sort-key": stage("Out of Control", 0, "Being Held", 1, 2),
+      "text-anchor": "top", "symbol-sort-key": byStatus("Out of Control", 0, "Being Held", 1, 2),
     },
     paint: { "text-color": "#8a1f00", "text-halo-color": "#fffaf2", "text-halo-width": 2 },
   },
   {
     id: "fi", type: "symbol", source: "fi",
     layout: {
-      "icon-image": stage("Out of Control", "ooc", "Being Held", "held", "under"), "icon-size": lin(4, 0.7, 9, 1),
-      "icon-allow-overlap": true, "symbol-sort-key": stage("Out of Control", 3, "Being Held", 2, 1),
+      "icon-image": byStatus("Out of Control", "ooc", "Being Held", "held", "under"), "icon-size": lin(4, 0.7, 9, 1),
+      "icon-allow-overlap": true, "symbol-sort-key": byStatus("Out of Control", 3, "Being Held", 2, 1),
+    },
+  },
+  // On top of everything, and never dropped: an order over an alert, and either over a fire.
+  {
+    id: "ev-at", type: "symbol", source: "ev-at", filter: ["<", ["zoom"], ["get", "upto"]],
+    layout: {
+      "icon-image": byStatus("Order", "order", "alert"), "icon-size": lin(4, 0.85, 9, 1),
+      "icon-allow-overlap": true, "symbol-sort-key": byStatus("Order", 1, 0),
     },
   },
 ];
