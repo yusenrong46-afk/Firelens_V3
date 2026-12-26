@@ -35,6 +35,7 @@ class Settings:
     ai_enabled: bool = field(default_factory=lambda: os.environ.get("FIRELENS_AI", "off") == "on")
     api_key: str = field(default_factory=lambda: os.environ.get("OPENROUTER_API_KEY", ""), repr=False)
     policy: str = field(default_factory=lambda: os.environ.get("FIRELENS_POLICY", "routed"))
+    database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", ""), repr=False)
     tiers: dict[str, Tier] = field(default_factory=_tiers)
 
     # One turn
