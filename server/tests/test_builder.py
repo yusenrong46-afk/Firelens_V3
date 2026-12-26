@@ -410,12 +410,28 @@ def test_nothing_to_change_says_why_and_leaves_the_board(database) -> None:
 # Caps and providers
 
 
-@pytest.mark.parametrize(("usd", "calls"), [(0.001, 4), (0.06, 3), (0.2, 1), (0.3, 1)])
-def test_a_draft_stops_at_its_call_cap_or_before_a_reply_could_pass_its_cost_cap(usd, calls) -> None:
+@pytest.mark.parametrize(("usd", "calls"), [(0.001, 4), (0.06, 3), (0.2, 1)])
+def test_a_draft_stops_at_its_call_cap_or_before_a_call_could_pass_its_cost_cap(usd, calls) -> None:
     model = Script(*[propose(BAD["a fire status"], usd=usd) for _ in range(5)])
     result = asyncio.run(builder.draft(NEW, None, model, Places(None), Settings()))
     assert result.type == "failed" and len(model.seen) == result.calls == calls
     assert result.usd == pytest.approx(usd * calls)
+
+
+@pytest.mark.parametrize("cap", [0.0, 0.08])  # less than the longest reply alone costs
+def test_a_call_that_could_pass_the_cap_is_never_made(cap) -> None:
+    model = Script()
+    result = asyncio.run(builder.draft(NEW, None, model, Places(None), Settings(build_usd=cap)))
+    assert (result.type, result.message, result.usd, model.seen) == ("failed", builder.TOO_BIG, 0, [])
+
+
+def test_the_size_of_what_is_sent_counts_toward_the_cap() -> None:
+    notes = [{"op": "add_block", "type": "note", "text": "É" * 1000}] * 15
+    full = apply(blank("Big"), builder._OPS.validate_python(notes), builder.datetime.now(builder.UTC))
+    for cap, made in ((0.095, 0), (0.25, 1)):  # thirty thousand bytes of board: about US$0.02 to send
+        model = Script(*[propose({"op": "set_title", "title": "Big"})])
+        asyncio.run(builder.draft("Call it Big", full, model, Places(None), Settings(build_usd=cap)))
+        assert len(model.seen) == made
 
 
 def test_corrections_count_against_the_draft_and_the_last_preview_stays(database) -> None:
@@ -724,6 +740,7 @@ def test_a_later_step_cut_off_leaves_the_draft_as_last_shown(database) -> None:
             headers = auth(shown["draft_token"])
             r = await http.post(f"{path}/answer", json={"text": "Call it Lake View"}, headers=headers)
             again = events(r)[-1]
+            assert 0.08 < again["usd"] < 0.25  # the call they hung up on is still counted, at its dearest
             assert "Sam runs it" not in model.seen[-1][1][-1]["content"]  # the cut-off step left no trace
             # The cut-off call was counted: that was the third and last.
             over = events(await http.post(f"{path}/answer", json={"text": "more"}, headers=headers))[-1]

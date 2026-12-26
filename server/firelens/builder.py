@@ -72,6 +72,7 @@ NOT_PASSED = (
     "Say it another way, or add buildings one by one."
 )
 SPENT = "This draft has had all the changes it can take. Approve what you see, or start again."
+TOO_BIG = "This is more than the assistant can take at once. Make the change by hand, or ask for less."
 NO_LOOKUP = "Place lookup is unavailable right now, and nothing was saved. Try again shortly."
 NOTHING = "I found nothing to change."
 
@@ -109,6 +110,7 @@ class State(TypedDict, total=False):
     shown: dict[str, Any] | None  # what the person can act on now
     calls: int
     usd: float
+    held: float  # set aside in `usd` for the call now being made
     text: str | None  # this step: what they typed
     choices: dict[str, Any] | None  # this step: their answers, by site name
     said: list[str]  # their request and corrections; a typed address is kept in `ops`
@@ -135,6 +137,10 @@ class Context:
 
     def left(self) -> float:
         return max(0.0, self.deadline - time.monotonic())
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _fail(message: str) -> Command[Any]:
@@ -299,10 +305,10 @@ async def _begin(state: State) -> Command[Literal["gate", "locate"]]:
     if not (text := state.get("text")):
         return Command(goto="locate", update={**update, "said": said})
     get_stream_writer()({"type": "step", "step": "planning"})
-    today = f"<board>{json.dumps(_told(base))}</board>" if state["version"] else "This is a new, empty board."
+    today = f"<board>{_json(_told(base))}</board>" if state["version"] else "This is a new, empty board."
     if shown:
-        today += (f"\n<earlier_requests>{json.dumps(said)}</earlier_requests>"
-                  f"\n<your_operations_not_applied>{json.dumps(ops)}</your_operations_not_applied>"
+        today += (f"\n<earlier_requests>{_json(said)}</earlier_requests>"
+                  f"\n<your_operations_not_applied>{_json(ops)}</your_operations_not_applied>"
                   "\nThey now correct that. Send every operation again, with the correction.")
     messages = [{"role": "system", "content": PROMPT},
                 {"role": "user", "content": f"{today}\n<request>{text}</request>"}]
@@ -310,19 +316,23 @@ async def _begin(state: State) -> Command[Literal["gate", "locate"]]:
 
 
 async def _gate(state: State, *, runtime: Runtime[Context]) -> Command[Literal["plan", "__end__"]]:
-    """A call is counted before it is made, so a step that is cut off has still used one.
+    """A call is made only if the dearest it could be still fits under the cap.
 
-    After the first, a call is made only if the longest reply it could give still fits the cap.
+    That price is set aside before the call, so one that is hung up on has still been counted. It
+    takes three bytes sent as a token at the fewest, and the longest reply.
     """
     limits = runtime.context.settings
-    reply = MAX_OUTPUT * limits.tiers[state["tier"]].usd_per_m_out / 1e6 if state["calls"] else 0.0
-    if state["calls"] >= limits.max_build_calls or state["usd"] + reply >= limits.build_usd:
-        return _fail(state["why"] or SPENT)
-    return Command(goto="plan", update={"calls": state["calls"] + 1})
+    tier = limits.tiers[state["tier"]]
+    sent = len(_json([state["messages"], TOOL]).encode()) / 3
+    most = (sent * tier.usd_per_m_in + MAX_OUTPUT * tier.usd_per_m_out) / 1e6
+    if state["calls"] >= limits.max_build_calls or state["usd"] + most > limits.build_usd:
+        return _fail(state["why"] or (SPENT if state["calls"] else TOO_BIG))
+    return Command(goto="plan", update={"calls": state["calls"] + 1, "usd": state["usd"] + most, "held": most})
 
 
 async def _plan(state: State, *, runtime: Runtime[Context]) -> Command[Literal["gate", "locate", "__end__"]]:
     ctx, messages = runtime.context, state["messages"]
+    before = state["usd"] - state["held"]
     if ctx.left() < 1:
         return _fail(SLOW)
     try:
@@ -335,12 +345,12 @@ async def _plan(state: State, *, runtime: Runtime[Context]) -> Command[Literal["
     except Truncated as cut:
         more = {"role": "user", "content": "Your reply was cut off. Send it again, more briefly."}
         return Command(goto="gate", update={
-            "messages": [*messages, more], "usd": state["usd"] + cut.reply.usd, "why": NOT_PASSED})
+            "messages": [*messages, more], "usd": before + cut.reply.usd, "why": NOT_PASSED})
     except ModelError:  # the expert's provider is down: the main model gets one try
         if state["tier"] == "main":
             return _fail(UNREACHED)
-        return Command(goto="gate", update={"tier": "main", "why": UNREACHED})
-    usd = state["usd"] + reply.usd
+        return Command(goto="gate", update={"tier": "main", "why": UNREACHED, "usd": before})
+    usd = before + reply.usd
     calls = [c for c in reply.tool_calls if c.name == "propose"]
     problems = ["Call `propose` once, with every operation."]
     if len(calls) == 1:
@@ -486,7 +496,7 @@ def compiled(checkpointer: Any) -> Any:
 def start(text: str, board: Board | None, version: int | None) -> State:
     """The inputs of a draft's first step. No board: a new one."""
     base = (board or blank("My board")).model_dump(mode="json")
-    return {"base": base, "version": version, "shown": None, "calls": 0, "usd": 0.0,
+    return {"base": base, "version": version, "shown": None, "calls": 0, "usd": 0.0, "held": 0.0,
             "text": text, "choices": None}
 
 
