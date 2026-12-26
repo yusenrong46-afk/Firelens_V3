@@ -14,7 +14,7 @@ import psycopg
 import pytest
 from conftest import Script, call, use
 from fastapi.testclient import TestClient
-from firelens import builder, db
+from firelens import builder, db, proposals
 from firelens.api import create_app
 from firelens.board import apply, blank
 from firelens.domain import Place
@@ -330,7 +330,7 @@ BAD = {
     "a fire status": task("The fire is under control"),
     "an evacuation order": task("Ridge Court is under an evacuation order"),
     "an evacuation alert in a section": note_block("Peachland is on Evacuation Alert."),
-    "a distance, with a number they did give": task("The fire is 24 km away"),
+    "a distance, with a number they did give": task("The fire is 24km away"),
     "a status in a title": {"op": "set_title", "title": "Out of control"},
     "coordinates": {**site("Oak", "Vernon"), "spot": {"label": "Oak", "lat": 50.0, "lon": -119.0}},
     "no address": {"op": "add_site", "name": "Oak"},
@@ -427,7 +427,7 @@ def test_a_call_that_could_pass_the_cap_is_never_made(cap) -> None:
 
 def test_the_size_of_what_is_sent_counts_toward_the_cap() -> None:
     notes = [{"op": "add_block", "type": "note", "text": "É" * 1000}] * 15
-    full = apply(blank("Big"), builder._OPS.validate_python(notes), builder.datetime.now(builder.UTC))
+    full = apply(blank("Big"), proposals.OPS.validate_python(notes), builder.datetime.now(builder.UTC))
     for cap, made in ((0.095, 0), (0.25, 1)):  # thirty thousand bytes of board: about US$0.02 to send
         model = Script(*[propose({"op": "set_title", "title": "Big"})])
         asyncio.run(builder.draft("Call it Big", full, model, Places(None), Settings(build_usd=cap)))
@@ -622,8 +622,8 @@ def test_the_model_never_sees_points_ids_tokens_or_stored_phone_numbers(database
 
 
 def test_the_prompt_is_short_and_the_tool_has_no_coordinates() -> None:
-    assert len(builder.PROMPT) < 3000
-    schema = json.dumps(builder.TOOL)
+    assert len(proposals.PROMPT) < 3000
+    schema = json.dumps(proposals.TOOL)
     assert not any(f'"{word}"' in schema for word in ("spot", "Spot", "lat", "lon"))
     assert all(f'"{op}"' in schema for op in ("add_site", "update_task", "move_block"))
 
