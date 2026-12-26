@@ -20,13 +20,8 @@ BC = ZoneInfo("America/Vancouver")
 EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/"
 WILDFIRE_MAP = "https://wildfiresituation.nrs.gov.bc.ca/map"
 PREPARED = "https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc/know-your-hazards/wildfires"
-SMOKE = "https://www.bccdc.ca/health-info/prevention-public-health/wildfire-smoke"
-STAGES = "https://www2.gov.bc.ca/gov/content/safety/wildfire-status/wildfire-response/management-strategies/stages-of-control"
 
 Need = Literal["pets", "livestock", "children", "mobility", "medical", "no_vehicle"]
-Topic = Literal[
-    "evacuation_stages", "stages_of_control", "perimeters", "smoke", "official_contacts"
-]
 NEEDS: tuple[str, ...] = get_args(Need)
 
 
@@ -165,33 +160,3 @@ def message(s: Situation) -> str:
     if s.snapshot.source != "live":
         lines.insert(0, "DRILL, NOT REAL:")
     return "\n".join(lines)
-
-
-EXPLAIN: dict[str, tuple[str, str]] = {
-    "evacuation_stages": (
-        "An evacuation alert means be ready to leave on short notice. An evacuation order means leave now. "
-        "All clear, or rescinded, means the issuing authority has lifted it. Local governments and First Nations issue them.",
-        EMERGENCY_INFO,
-    ),
-    "stages_of_control": (
-        "Out of Control: the fire is spreading or expected to spread. Being Held: it is not expected to grow past "
-        "its current lines under expected conditions. Under Control: it is not expected to spread further. Out: it is extinguished. "
-        "None of these says whether an area is open or safe to enter.",
-        STAGES,
-    ),
-    "perimeters": (
-        "A mapped perimeter is the last surveyed or estimated outline of a fire. It can be days old, "
-        "it is not the live fire front, and small fires often have none.",
-        WILDFIRE_MAP,
-    ),
-    "smoke": (
-        "Smoke can affect health far from any fire. Reduce outdoor effort, keep indoor air clean, and take extra care with "
-        "infants, older adults, pregnancy, and heart or lung conditions. FireLens has no air-quality data.",
-        SMOKE,
-    ),
-    "official_contacts": (
-        "In danger: call 911. Orders and alerts: EmergencyInfoBC and your local authority. "
-        "Fire status: the BC Wildfire Service map.",
-        EMERGENCY_INFO,
-    ),
-}

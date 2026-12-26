@@ -198,7 +198,7 @@ def test_a_reply_is_booked_when_cut_short_or_abandoned() -> None:
     async def go() -> None:
         store = db.MemoryStore()
         settings = Settings()
-        tier = settings.tiers["fast"]
+        tier = settings.tiers["main"]
 
         class Cut:
             async def complete(self, *_, **__) -> Reply:

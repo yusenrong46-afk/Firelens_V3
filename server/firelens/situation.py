@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -45,22 +46,24 @@ class Situation:
         return tuple(n for n in self.evacuations if n.km == 0)
 
 
-def distance_km(place: Place, geometry: BaseGeometry) -> float:
-    """Distance to the nearest edge, on a projection centred on the place."""
+def ruler(place: Place) -> Callable[[BaseGeometry], float]:
+    """Measures km to the nearest edge, on a projection centred on the place. Costly to make, cheap to use."""
     local = CRS.from_proj4(f"+proj=aeqd +lat_0={place.lat} +lon_0={place.lon} +ellps=WGS84 +units=m")
     to_local = Transformer.from_crs("EPSG:4326", local, always_xy=True).transform
-    return transform(geometry, to_local, interleaved=False).distance(Point(0, 0)) / 1000
+    here = Point(0, 0)
+    return lambda geometry: transform(geometry, to_local, interleaved=False).distance(here) / 1000
 
 
 def assess(snapshot: Snapshot, place: Place, radius_km: float = 50) -> Situation:
+    km_to = ruler(place)
     perimeters = {r.fire_number: r for r in snapshot.records(Layer.PERIMETERS)}
     fires: list[Near] = []
     for fire in snapshot.records(Layer.FIRES):
         perimeter = perimeters.get(fire.fire_number)
-        km = distance_km(place, fire.geometry)
+        km = km_to(fire.geometry)
         near = Near(fire, km)
         if perimeter is not None:
-            edge = distance_km(place, perimeter.geometry)
+            edge = km_to(perimeter.geometry)
             if edge < km:
                 near = Near(fire, edge, from_perimeter=True)
         if near.km <= radius_km:
@@ -68,7 +71,7 @@ def assess(snapshot: Snapshot, place: Place, radius_km: float = 50) -> Situation
     evacuations = [
         near
         for r in snapshot.records(Layer.EVACUATIONS)
-        if (near := Near(r, distance_km(place, r.geometry))).km <= radius_km
+        if (near := Near(r, km_to(r.geometry))).km <= radius_km
     ]
     fires.sort(key=lambda n: n.km)
     evacuations.sort(key=lambda n: (n.km, n.record.status != "Order"))

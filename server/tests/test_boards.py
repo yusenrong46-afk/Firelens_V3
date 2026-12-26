@@ -224,6 +224,17 @@ def test_undo_saves_the_version_before_as_a_new_one(c) -> None:
     assert back.json()["board"]["title"] == "Property Care" and back.json()["board"]["sites"][0]["name"] == "Lakeview"
 
 
+def test_undoing_again_keeps_going_back(c) -> None:
+    board, token = make(c)
+    for version, title in ((1, "One"), (2, "Two")):
+        assert change(c, board, token, version, {"op": "set_title", "title": title}).status_code == 200
+    titles = [undo(c, board, token, v).json()["board"]["title"] for v in (3, 4)]
+    assert titles == ["One", "Property Care"]
+    assert undo(c, board, token, 5).status_code == 409
+    assert change(c, board, token, 5, {"op": "set_title", "title": "Three"}).status_code == 200
+    assert undo(c, board, token, 6).json()["board"]["title"] == "Property Care"
+
+
 @asynccontextmanager
 async def stored_boards(url: str) -> AsyncIterator[Boards]:
     pool = db.make_pool(url)

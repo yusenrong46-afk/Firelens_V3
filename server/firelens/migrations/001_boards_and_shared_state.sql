@@ -15,6 +15,7 @@ CREATE INDEX boards_opened_at ON boards (opened_at);
 CREATE TABLE board_versions (
     board_id   text NOT NULL REFERENCES boards (id) ON DELETE CASCADE,
     version    integer NOT NULL,
+    before     integer,                    -- the version undo returns to; null: nothing to undo
     spec       jsonb NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (board_id, version)

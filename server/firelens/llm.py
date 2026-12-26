@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -204,7 +203,3 @@ class Truncated(ModelError):
     def __init__(self, reply: Reply) -> None:
         super().__init__("reply was cut off at the output limit")
         self.reply = reply
-
-
-def strip_fences(text: str) -> str:
-    return re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())

@@ -91,8 +91,6 @@ class Session:
     ledger: Ledger = field(default_factory=Ledger)
     history: list[Message] = field(default_factory=list)
     known: dict[str, dict[str, Any]] = field(default_factory=dict)  # last result per place
-    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    used: float = field(default_factory=time.monotonic)
 
     def remember(self, question: str, answer: str) -> None:
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
@@ -373,6 +371,7 @@ async def run_turn(
         question, session, tools.Context(snapshot, places, session.ledger, named),
         Router(model, settings) if model else None, settings, time.monotonic() + settings.turn_seconds,
     )
+    session.ledger.explained = False  # a passage read last turn does not license this turn's words
     if model is None:
         turn.failure = "AI is off."
     about = {

@@ -10,7 +10,7 @@ from conftest import load
 from firelens import advice
 from firelens.domain import Layer, Place
 from firelens.places import Places
-from firelens.situation import Level, assess, distance_km
+from firelens.situation import Level, assess, ruler
 from shapely.geometry import Point
 
 KNOWN = Places(None)._known
@@ -35,7 +35,7 @@ def test_distance_matches_haversine() -> None:
     for _ in range(200):
         a = Place("a", rng.uniform(48, 60), rng.uniform(-135, -115), True)
         lat, lon = a.lat + rng.uniform(-1.5, 1.5), a.lon + rng.uniform(-2, 2)
-        assert distance_km(a, Point(lon, lat)) == pytest.approx(haversine(a, lat, lon), rel=0.006, abs=0.01)
+        assert ruler(a)(Point(lon, lat)) == pytest.approx(haversine(a, lat, lon), rel=0.006, abs=0.01)
 
 
 def test_level_matches_ray_casting_on_random_pins(drill) -> None:

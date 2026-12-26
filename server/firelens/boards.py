@@ -70,7 +70,7 @@ class Boards:
                 "INSERT INTO boards (id, edit_hash, version, spec) VALUES (%s, %s, 1, %s)",
                 (board_id, hashed(token), spec),
             )
-            await _keep(db, board_id, 1, spec)
+            await _keep(db, board_id, 1, None, spec)
         return board_id, token, 1
 
     async def read(self, board_id: str, token: str, need: Role = "view") -> Stored:
@@ -108,20 +108,22 @@ class Boards:
         """All the operations or none, on exactly `version`. The caller has checked the token."""
         async with transaction(self.pool) as db:
             board = await _at(db, board_id, version)
-            return await _save(db, board_id, version, apply(board, ops, now))
+            return await _save(db, board_id, version, apply(board, ops, now), before=version)
 
     async def undo(self, board_id: str, version: int) -> Stored:
-        """The version before, saved as a new one."""
+        """The version before, saved as a new one. Undoing again keeps going back; it never redoes."""
         async with transaction(self.pool) as db:
             await _at(db, board_id, version)
             cursor = await db.execute(
-                "SELECT spec FROM board_versions WHERE board_id = %s AND version = %s",
-                (board_id, version - 1),
+                "SELECT past.spec, past.before FROM board_versions AS current JOIN board_versions AS past"
+                " ON past.board_id = current.board_id AND past.version = current.before"
+                " WHERE current.board_id = %s AND current.version = %s",
+                (board_id, version),
             )
             row = await cursor.fetchone()
             if row is None:
                 raise Conflict("There is nothing to undo on this board.", version)
-            return await _save(db, board_id, version, Board.model_validate(row[0]))
+            return await _save(db, board_id, version, Board.model_validate(row[0]), before=row[1])
 
     async def new_view_link(self, board_id: str) -> str:
         token = secrets.token_urlsafe(32)
@@ -156,7 +158,7 @@ async def _at(db: AsyncConnection, board_id: str, version: int) -> Board:
     return Board.model_validate(row[1])
 
 
-async def _save(db: AsyncConnection, board_id: str, version: int, board: Board) -> Stored:
+async def _save(db: AsyncConnection, board_id: str, version: int, board: Board, before: int | None) -> Stored:
     spec = _spec(board)
     cursor = await db.execute(
         "UPDATE boards SET spec = %s, version = version + 1, updated_at = now(), opened_at = now()"
@@ -167,14 +169,14 @@ async def _save(db: AsyncConnection, board_id: str, version: int, board: Board) 
     if row is None:  # another writer landed between our read and our write
         await _at(db, board_id, version)
         raise Conflict(STALE, version)
-    await _keep(db, board_id, row[0], spec)
+    await _keep(db, board_id, row[0], before, spec)
     return Stored(board_id, row[0], row[1], board)
 
 
-async def _keep(db: AsyncConnection, board_id: str, version: int, spec: Jsonb) -> None:
+async def _keep(db: AsyncConnection, board_id: str, version: int, before: int | None, spec: Jsonb) -> None:
     await db.execute(
-        "INSERT INTO board_versions (board_id, version, spec) VALUES (%s, %s, %s)",
-        (board_id, version, spec),
+        "INSERT INTO board_versions (board_id, version, before, spec) VALUES (%s, %s, %s, %s)",
+        (board_id, version, before, spec),
     )
     await db.execute(
         "DELETE FROM board_versions WHERE board_id = %s AND version <= %s",

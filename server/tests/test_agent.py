@@ -292,6 +292,14 @@ def test_main_shows_only_the_top_passage(drill) -> None:
     assert session.ledger.explained
 
 
+def test_a_passage_read_last_turn_does_not_license_a_typed_status(drill) -> None:
+    session = Session()
+    turn("Is smoke bad for me?", Script(use(call("search_guidance", query="smoke")), say("Reduce effort.")), drill, session)
+    model = Script(use(call("check_place", place="Kelowna")), say("The fire is Being Held."), say("It is close by."))
+    answer, _ = turn("And near Kelowna?", model, drill, session)
+    assert answer["text"] == "It is close by."
+
+
 def test_the_model_is_shown_every_passage_id_and_an_exact_id_comes_first() -> None:
     description = tools.SEARCH_SPEC["function"]["description"]
     ids = [line.split(":")[0] for line in description.split("Passages:\n")[1].splitlines()]

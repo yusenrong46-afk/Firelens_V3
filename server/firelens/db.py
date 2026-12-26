@@ -34,7 +34,7 @@ from .settings import Settings
 
 log = logging.getLogger(__name__)
 
-CONNECT_SECONDS = 5.0  # how long a request waits before the database counts as down
+CONNECT_SECONDS = 3.0  # how long a request waits before the database counts as down
 POOL_SIZE = 4
 BUSY_SECONDS = 60  # a turn that crashed frees its conversation after this
 KEEP_CONVERSATION = timedelta(hours=24)
