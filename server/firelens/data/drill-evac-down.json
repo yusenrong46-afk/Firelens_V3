@@ -1,0 +1,180 @@
+{
+ "note": "INVENTED. Not wildfire information.",
+ "now": "2026-08-14T17:00:00+00:00",
+ "layers": {
+  "fires": [
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -119.865,
+      49.835
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00001",
+     "INCIDENT_NAME": "Drill Ridge",
+     "GEOGRAPHIC_DESCRIPTION": "Drill Ridge",
+     "FIRE_STATUS": "Out of Control",
+     "CURRENT_SIZE": 4210.5,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "FIRE_OF_NOTE_IND": "Y"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -119.48,
+      50.33
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00002",
+     "INCIDENT_NAME": "Drill Lake",
+     "GEOGRAPHIC_DESCRIPTION": "Drill Lake",
+     "FIRE_STATUS": "Being Held",
+     "CURRENT_SIZE": 312,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "FIRE_OF_NOTE_IND": "N"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -120.42,
+      50.76
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00003",
+     "INCIDENT_NAME": "Drill Creek",
+     "GEOGRAPHIC_DESCRIPTION": "Drill Creek",
+     "FIRE_STATUS": "Under Control",
+     "CURRENT_SIZE": 12.5,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "FIRE_OF_NOTE_IND": "N"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -122.42,
+      52.26
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00004",
+     "INCIDENT_NAME": "Drill Pass",
+     "GEOGRAPHIC_DESCRIPTION": "Drill Pass",
+     "FIRE_STATUS": "Out of Control",
+     "CURRENT_SIZE": 890,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "FIRE_OF_NOTE_IND": "Y"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -123.2,
+      53.7
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00005",
+     "INCIDENT_NAME": "Drill Flats",
+     "GEOGRAPHIC_DESCRIPTION": "Drill Flats",
+     "FIRE_STATUS": "Out of Control",
+     "CURRENT_SIZE": 0.4,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "FIRE_OF_NOTE_IND": "N"
+    }
+   }
+  ],
+  "perimeters": [
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -119.92,
+        49.87
+       ],
+       [
+        -119.82,
+        49.87
+       ],
+       [
+        -119.81,
+        49.81
+       ],
+       [
+        -119.9,
+        49.8
+       ],
+       [
+        -119.92,
+        49.87
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00001",
+     "FIRE_STATUS": "Out of Control",
+     "FIRE_SIZE_HECTARES": 4180.2,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "TRACK_DATE": 1786683600000
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -122.45,
+        52.275
+       ],
+       [
+        -122.4,
+        52.275
+       ],
+       [
+        -122.4,
+        52.245
+       ],
+       [
+        -122.45,
+        52.245
+       ],
+       [
+        -122.45,
+        52.275
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "FIRE_NUMBER": "D00004",
+     "FIRE_STATUS": "Out of Control",
+     "FIRE_SIZE_HECTARES": 870,
+     "FIRE_URL": "https://wildfiresituation.nrs.gov.bc.ca/map",
+     "TRACK_DATE": 1786654800000
+    }
+   }
+  ],
+  "evacuations": null
+ }
+}

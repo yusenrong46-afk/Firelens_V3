@@ -1,0 +1,91 @@
+"""The safety-critical judgement, checked against an independent calculation."""
+
+from __future__ import annotations
+
+import math
+import random
+
+import pytest
+from conftest import load
+from firelens import advice
+from firelens.domain import Layer, Place
+from firelens.places import Places
+from firelens.situation import Level, assess, distance_km
+from shapely.geometry import Point
+
+KNOWN = Places(None)._known
+
+
+def haversine(a: Place, lat: float, lon: float) -> float:
+    p1, p2 = math.radians(a.lat), math.radians(lat)
+    h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon - a.lon) / 2) ** 2
+    return 2 * 6371.0088 * math.asin(math.sqrt(h))
+
+
+def ray_cast(lat: float, lon: float, ring: list[tuple[float, float]]) -> bool:
+    inside = False
+    for (x1, y1), (x2, y2) in zip(ring, ring[1:], strict=False):
+        if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def test_distance_matches_haversine() -> None:
+    rng = random.Random(7)
+    for _ in range(200):
+        a = Place("a", rng.uniform(48, 60), rng.uniform(-135, -115), True)
+        lat, lon = a.lat + rng.uniform(-1.5, 1.5), a.lon + rng.uniform(-2, 2)
+        assert distance_km(a, Point(lon, lat)) == pytest.approx(haversine(a, lat, lon), rel=0.006, abs=0.01)
+
+
+def test_level_matches_ray_casting_on_random_pins(drill) -> None:
+    rng = random.Random(11)
+    levels = set()
+    for _ in range(600):
+        pin = Place("pin", rng.uniform(49.70, 49.93), rng.uniform(-119.85, -119.5), True)
+        inside = {
+            r.status for r in drill.records(Layer.EVACUATIONS)
+            if ray_cast(pin.lat, pin.lon, list(r.geometry.exterior.coords))
+        }
+        level = assess(drill, pin).level
+        levels.add(level)
+        want = Level.ORDER if "Order" in inside else Level.ALERT if "Alert" in inside else None
+        assert (level == want) if want else level not in (Level.ORDER, Level.ALERT)
+    assert {Level.ORDER, Level.ALERT, Level.EVAC_NEARBY} <= levels
+
+
+@pytest.mark.parametrize(
+    ("place", "level"),
+    [("peachland", Level.ORDER), ("west kelowna", Level.ALERT), ("kelowna", Level.EVAC_NEARBY),
+     ("kamloops", Level.FIRE_NEARBY), ("tofino", Level.NOTHING_FOUND)],
+)
+def test_expected_levels(drill, place: str, level: Level) -> None:
+    assert assess(drill, KNOWN[place]).level is level
+
+
+def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
+    down = load("drill-evac-down")
+    for place in KNOWN.values():
+        s = assess(down, place)
+        assert s.level is Level.UNKNOWN
+        assert any("Missing records do not mean" in n for n in advice.notices(s))
+
+
+def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:
+    s = assess(drill, KNOWN["peachland"])
+    steps = advice.plan(s, ["mobility", "pets"])
+    assert steps[0].id == "leave" and "Leave now" in advice.headline(s).replace("leave now", "Leave now")
+    assert [x.id for x in steps if x.id.startswith("need")] == ["need-pets", "need-mobility"]
+    assert steps[0].when == "now"
+
+
+def test_every_level_and_need_has_wording() -> None:
+    for name in ("drill", "drill-later", "drill-evac-down", "drill-quiet"):
+        for place in KNOWN.values():
+            s = assess(load(name) if place.label == "Kelowna" else SNAP[name], place)
+            assert advice.headline(s) and advice.plan(s, advice.NEEDS)
+            text = advice.message(s)
+            assert text.startswith("DRILL, NOT REAL:") and "emergencyinfobc" in text
+
+
+SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-quiet")}

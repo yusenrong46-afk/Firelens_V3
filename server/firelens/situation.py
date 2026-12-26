@@ -1,0 +1,91 @@
+"""The core judgement, with no model involved: what do official records say about a point?"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from pyproj import CRS, Transformer
+from shapely import transform
+from shapely.geometry import Point
+from shapely.geometry.base import BaseGeometry
+
+from .domain import Layer, LayerState, Place, Record, Snapshot
+
+EVAC_NEARBY_KM = 15.0
+
+
+class Level(StrEnum):
+    ORDER = "inside_order"
+    ALERT = "inside_alert"
+    UNKNOWN = "unknown"  # the evacuation layer is missing: say so before anything else
+    EVAC_NEARBY = "evacuation_nearby"
+    FIRE_NEARBY = "fire_nearby"
+    NOTHING_FOUND = "nothing_found"
+
+
+@dataclass(frozen=True)
+class Near:
+    record: Record
+    km: float  # 0 when the point is inside the record's area
+    from_perimeter: bool = False
+
+
+@dataclass(frozen=True)
+class Situation:
+    place: Place
+    radius_km: float
+    level: Level
+    evacuations: tuple[Near, ...]
+    fires: tuple[Near, ...]
+    snapshot: Snapshot
+
+    @property
+    def inside(self) -> tuple[Near, ...]:
+        return tuple(n for n in self.evacuations if n.km == 0)
+
+
+def distance_km(place: Place, geometry: BaseGeometry) -> float:
+    """Distance to the nearest edge, on a projection centred on the place."""
+    local = CRS.from_proj4(f"+proj=aeqd +lat_0={place.lat} +lon_0={place.lon} +ellps=WGS84 +units=m")
+    to_local = Transformer.from_crs("EPSG:4326", local, always_xy=True).transform
+    return transform(geometry, to_local, interleaved=False).distance(Point(0, 0)) / 1000
+
+
+def assess(snapshot: Snapshot, place: Place, radius_km: float = 50) -> Situation:
+    perimeters = {r.fire_number: r for r in snapshot.records(Layer.PERIMETERS)}
+    fires: list[Near] = []
+    for fire in snapshot.records(Layer.FIRES):
+        perimeter = perimeters.get(fire.fire_number)
+        km = distance_km(place, fire.geometry)
+        near = Near(fire, km)
+        if perimeter is not None:
+            edge = distance_km(place, perimeter.geometry)
+            if edge < km:
+                near = Near(fire, edge, from_perimeter=True)
+        if near.km <= radius_km:
+            fires.append(near)
+    evacuations = [
+        near
+        for r in snapshot.records(Layer.EVACUATIONS)
+        if (near := Near(r, distance_km(place, r.geometry))).km <= radius_km
+    ]
+    fires.sort(key=lambda n: n.km)
+    evacuations.sort(key=lambda n: (n.km, n.record.status != "Order"))
+
+    inside = {n.record.status for n in evacuations if n.km == 0}
+    if "Order" in inside:
+        level = Level.ORDER
+    elif "Alert" in inside:
+        level = Level.ALERT
+    elif snapshot.layers[Layer.EVACUATIONS].state is LayerState.UNAVAILABLE:
+        level = Level.UNKNOWN
+    elif any(n.km <= EVAC_NEARBY_KM for n in evacuations):
+        level = Level.EVAC_NEARBY
+    elif fires or evacuations:
+        level = Level.FIRE_NEARBY
+    elif snapshot.layers[Layer.FIRES].state is LayerState.UNAVAILABLE:
+        level = Level.UNKNOWN
+    else:
+        level = Level.NOTHING_FOUND
+    return Situation(place, radius_km, level, tuple(evacuations), tuple(fires), snapshot)

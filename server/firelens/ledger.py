@@ -1,0 +1,109 @@
+"""What this conversation has actually looked up, and the slots an answer may use.
+
+The model writes `{{fire:K51490.size}}`; code writes `25,163 ha`. A slot that no tool returned
+does not exist, so an unsupported number cannot be published.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from . import advice
+from .domain import Record
+from .situation import Near, Situation
+
+SLOT = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
+_STATUS = re.compile(r"\b(out of control|being held|under control)\b", re.I)
+_VERDICT = re.compile(
+    r"\b(you(?:'re| are| will be) (?:\w+ )?safe|(?:it|area|home|there) is (?:\w+ )?safe|safe to (?:stay|return|go|remain|travel|drive)"
+    r"|(?:no|don't|do not) (?:need|have) to (?:leave|evacuate|worry)|nothing to worry|you can (?:stay|return|go (?:back|home)))\b",
+    re.I,
+)
+_COUNT = re.compile(
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozens?|hundreds?|thousands?)\s+(?:of\s+)?(?:\w+\s+){0,3}?"
+    r"(?:fires?|wildfires?|orders?|alerts?|evacuations?|kilomet\w+|km|hectares?|ha|homes?|people)\b",
+    re.I,
+)
+_NEGATED = re.compile(r"\b(cannot|can't|can not|not|never|unable|whether|if)\b[^.!?]*$", re.I)
+
+
+class Ledger:
+    def __init__(self) -> None:
+        self.records: dict[str, Record] = {}
+        self.facts: dict[str, str] = {}
+        self.situations: dict[str, Situation] = {}
+        self.explained = False
+
+    def add_record(self, r: Record) -> dict[str, Any]:
+        self.records[r.ref] = r
+        self.facts |= {
+            f"{r.ref}.name": r.name,
+            f"{r.ref}.status": r.status,
+            f"{r.ref}.updated": advice.when(r.updated_at),
+        }
+        row: dict[str, Any] = {"ref": r.ref, "name": r.name, "status": r.status}
+        if r.size_ha is not None:
+            self.facts[f"{r.ref}.size"] = advice.hectares(r.size_ha)
+            row["size_ha"] = r.size_ha
+        if r.issuer:
+            self.facts[f"{r.ref}.issuer"] = r.issuer
+            row["issuer"] = r.issuer
+        if r.updated_at:
+            row["updated"] = r.updated_at.isoformat()
+        if r.fire_of_note:
+            row["fire_of_note"] = True
+        return row
+
+    def add_near(self, n: Near, s: Situation) -> dict[str, Any]:
+        row = self.add_record(n.record)
+        if n.km == 0:
+            text = f"covers {s.place.label}"
+        else:
+            edge = " (from its mapped edge)" if n.from_perimeter else ""
+            text = f"{advice.km(n.km)} from {s.place.label}{edge}"
+        self.facts[f"{n.record.ref}.distance@{s.place.key}"] = text
+        row["distance_km"] = round(n.km, 1)
+        return row
+
+    def add_situation(self, s: Situation, limit: int = 8) -> dict[str, Any]:
+        self.situations[s.place.key] = s
+        self.facts[f"count.fires@{s.place.key}"] = str(len(s.fires))
+        self.facts[f"count.evacuations@{s.place.key}"] = str(len(s.evacuations))
+        return {
+            "at": s.place.key,
+            "place": s.place.label,
+            "level": s.level.value,
+            "radius_km": s.radius_km,
+            "fires": [self.add_near(n, s) for n in s.fires[:limit]],
+            "evacuations": [self.add_near(n, s) for n in s.evacuations[:limit]],
+            "fires_total": len(s.fires),
+            "evacuations_total": len(s.evacuations),
+            "layers_unavailable": [layer.value for layer in s.snapshot.missing()],
+        }
+
+    def problems(self, text: str, user_text: str) -> list[str]:
+        """Why this draft cannot be published, phrased so a model can fix it."""
+        out = [f"Unknown slot {{{{{k}}}}}." for k in SLOT.findall(text) if k not in self.facts]
+        prose = SLOT.sub(" ", text)
+        asked = set(re.findall(r"\d+", user_text)) | {"911"}
+        loose = sorted(set(re.findall(r"\d+", prose)) - asked)
+        if loose:
+            out.append(f"Numbers typed by hand: {', '.join(loose)}. Use slots or remove them.")
+        if m := _COUNT.search(prose):
+            out.append(f"'{m.group(0)}' is a number typed as a word. Use a slot or remove it.")
+        if not self.explained and _STATUS.search(prose):
+            out.append("Fire status typed by hand. Use the .status slot.")
+        for m in _VERDICT.finditer(prose):
+            if not _NEGATED.search(prose[: m.start()]):
+                out.append(f"'{m.group(0)}' is a safety verdict. FireLens cannot give one.")
+        if not text.strip():
+            out.append("The answer is empty.")
+        return out
+
+    def fill(self, text: str) -> str:
+        return SLOT.sub(lambda m: self.facts[m.group(1)], text)
+
+    def cited(self, text: str) -> list[str]:
+        refs = [k.split("@")[0].rsplit(".", 1)[0] for k in SLOT.findall(text)]
+        return list(dict.fromkeys(r for r in refs if r in self.records))
