@@ -123,7 +123,7 @@ async def _evacuations(a: FindEvacuations, c: Context) -> dict[str, Any]:
 
 
 async def _show(a: ShowOnMap, c: Context) -> dict[str, Any]:
-    unknown = [r for r in a.refs if r not in c.ledger.records]
+    unknown = [r for r in a.refs if r not in c.ledger.refs]
     if unknown:
         return {"error": f"Not looked up yet: {', '.join(unknown)}. Use refs from earlier results."}
     c.ui.append({"type": "focus", "refs": a.refs})

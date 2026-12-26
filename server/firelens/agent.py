@@ -7,7 +7,7 @@ import json
 import re
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -71,6 +71,15 @@ class Session:
     def remember(self, question: str, answer: str) -> None:
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
         self.history = self.history[-12:]
+
+    def dump(self) -> dict[str, Any]:
+        """Everything worth keeping between turns, as plain JSON."""
+        return {"ledger": asdict(self.ledger), "history": self.history, "known": self.known, "level": self.level}
+
+    @classmethod
+    def load(cls, saved: dict[str, Any]) -> Session:
+        level = saved["level"]
+        return cls(Ledger(**saved["ledger"]), saved["history"], saved["known"], Level(level) if level else None)
 
 
 Event = dict[str, Any]

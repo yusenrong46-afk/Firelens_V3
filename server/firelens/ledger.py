@@ -7,6 +7,7 @@ does not exist, so an unsupported number cannot be published.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import advice
@@ -28,15 +29,17 @@ _COUNT = re.compile(
 _NEGATED = re.compile(r"\b(cannot|can't|can not|not|never|unable|whether|if)\b[^.!?]*$", re.I)
 
 
+@dataclass
 class Ledger:
-    def __init__(self) -> None:
-        self.records: dict[str, Record] = {}
-        self.facts: dict[str, str] = {}
-        self.situations: dict[str, Situation] = {}
-        self.explained = False
+    """Plain values only, so a conversation can be stored as JSON."""
+
+    refs: list[str] = field(default_factory=list)  # records looked up, in order
+    facts: dict[str, str] = field(default_factory=dict)
+    explained: bool = False
 
     def add_record(self, r: Record) -> dict[str, Any]:
-        self.records[r.ref] = r
+        if r.ref not in self.refs:
+            self.refs.append(r.ref)
         self.facts |= {
             f"{r.ref}.name": r.name,
             f"{r.ref}.status": r.status,
@@ -67,7 +70,6 @@ class Ledger:
         return row
 
     def add_situation(self, s: Situation, limit: int = 8) -> dict[str, Any]:
-        self.situations[s.place.key] = s
         self.facts[f"count.fires@{s.place.key}"] = str(len(s.fires))
         self.facts[f"count.evacuations@{s.place.key}"] = str(len(s.evacuations))
         return {
@@ -106,4 +108,4 @@ class Ledger:
 
     def cited(self, text: str) -> list[str]:
         refs = [k.split("@")[0].rsplit(".", 1)[0] for k in SLOT.findall(text)]
-        return list(dict.fromkeys(r for r in refs if r in self.records))
+        return list(dict.fromkeys(r for r in refs if r in self.refs))

@@ -187,3 +187,12 @@ def test_follow_ups_written_as_text_are_not_shown() -> None:
 
     draft, problems = _draft(None, 'Check again before you go.\n\nfollow_ups: ["Draft a message"]')
     assert draft.text == "Check again before you go." and not problems
+
+
+def test_a_conversation_survives_being_stored_as_json(drill) -> None:
+    session = Session()
+    turn("Fires near Vernon?", Script(use(call("check_place", place="Vernon")), say("{{fire:D00002.name}}.")), drill, session)
+    again = Session.load(json.loads(json.dumps(session.dump())))
+    assert again.dump() == session.dump() and again.level == session.level
+    answer, _ = turn("How big?", Script(say("{{fire:D00002.size}}.")), drill, again)
+    assert answer["cited"] == ["fire:D00002"]
