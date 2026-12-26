@@ -67,7 +67,8 @@ input[type="checkbox"], input[type="radio"] { flex: none; width: 24px; height: 2
 .plate h2 { font-size: 24px; line-height: 1.15; }
 .plate a { margin-top: 8px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; background: #fff; color: var(--ink); border-radius: 6px; font-weight: 700; text-decoration: none; }
 .plate.inside_order a { color: var(--order); }
-.plate :focus-visible { outline-color: currentColor; }
+.plate :focus-visible { outline-color: #fff; } /* against the plate: a link's own colour can be the plate's */
+.plate.inside_alert :focus-visible { outline-color: var(--ink); }
 .tag { font-weight: 600; }
 .tag.inside_order, .tag.inside_alert { display: inline-block; padding: 1px 9px; border-radius: 4px; font-weight: 700; background: var(--order); color: #fff; }
 .tag.inside_alert { background: var(--alert); color: var(--ink); }

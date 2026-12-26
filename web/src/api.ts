@@ -7,7 +7,7 @@ export type Near = {
   ref: string; name: string; status: string; km: number; size: string | null; issuer: string | null; url: string;
 };
 export type Situation = {
-  place: Place; level: Level; headline: string; notices: string[]; radius_km: number; as_of: string;
+  place: Place; level: Level; headline: string; notices: string[]; radius_km: number; as_of: string; as_of_text: string;
   status: string; act: string; nearest: string; // the headline in a few words, for lists
   fires: Near[]; evacuations: Near[];
 };
@@ -19,7 +19,8 @@ export type Ui =
   | { type: "plan"; place: string; level: Level; steps: Step[] }
   | { type: "message"; place: string; text: string }
   | { type: "watch"; situation: Situation }
-  | { type: "source"; topic: string; text: string; link: string };
+  | { type: "source"; topic: string; text: string; link: string }
+  | { type: "build"; text: string };
 export type Answer = {
   type: "answer"; lead: string | null; text: string; cited: string[]; follow_ups: string[]; situation: Situation | null;
   written_by: "model" | "records"; route: Hop[]; usd: number;
