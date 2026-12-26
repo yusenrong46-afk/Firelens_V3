@@ -59,7 +59,9 @@ in `note`. The people on a board are the staff who look after it.
 
 MAX_OUTPUT = 8000  # tokens: a board of fifty buildings is a long reply
 FREE = ("title", "name", "role", "phone", "detail", "address", "text")  # what a model can type
-PROSE = ("detail", "text")  # of those, what reads as a sentence about a place
+PROSE = ("detail", "text", "note")  # what reads as a sentence about a place
+# Besides what the ledger knows: a status by its official name, or a distance. Records give these.
+RECORDS_ONLY = ("evacuation order", "evacuation alert", " km ", "kilomet")
 HIDDEN = "[hidden]"
 STAND_IN = Spot(label="-", lat=50, lon=-120)  # for trying operations before any address is looked up
 
@@ -218,16 +220,22 @@ def _bare(text: str) -> str:
     return f" {' '.join(''.join(c if c.isalnum() else ' ' for c in text.casefold()).split())} "
 
 
-def _unfit(what: str, text: str | None, words: str) -> list[str]:
-    """Why a model may not write this: a safety verdict, a fire status, or a number nobody gave."""
+def _unfit(op: str, field: str, text: str | None, words: str) -> list[str]:
+    """Why a model may not write this: a safety verdict, a status, a distance or a number nobody gave."""
     if not text:
         return []
+    what = f"{op} {field}".strip()
     if "\x00" in text or HIDDEN in text:
         return [f"{what}: leave that text as it is; part of it is hidden from you."]
-    found = Ledger().problems(text, words)
-    if _bare(text) in _bare(words):  # the person's own words, such as a building called Nine Homes
-        found = [p for p in found if "typed as a word" not in p]
-    return [f"{what}: {p.split(' Use ')[0]}" for p in found]  # there are no slots here
+    bare = _bare(text)
+    own = bare in _bare(words)  # their own wording, such as a building called Nine Homes, or their task
+    found = [p.split(" Use ")[0] for p in Ledger().problems(text, words)  # there are no slots here
+             if not (own and "typed as a word" in p)]
+    if field in PROSE and " safe " in bare:  # the ledger knows "it is safe", not "the building is safe"
+        found.append("never call anything safe. Leave that out.")
+    if (field in ("detail", "note") or not own) and any(w in bare for w in RECORDS_ONLY):
+        found.append("only official records give an evacuation status or a distance. Leave it out.")
+    return [f"{what}: {p}" for p in found]
 
 
 def _problems(p: Proposal, base: Board, said: list[str]) -> list[str]:
@@ -235,18 +243,14 @@ def _problems(p: Proposal, base: Board, said: list[str]) -> list[str]:
     told = _told(base)
     rows = [r for kind in ("people", "sites", "tasks", "sections") for r in told[kind]]
     words = "\n".join([*said, told["title"], *(v for r in rows for k, v in r.items() if k != "id")])
-    found = _unfit("note", p.note, words)
+    found = _unfit("", "note", p.note, words)
     for o in p.ops:
         if getattr(o, "spot", None):
             found.append(f"{o.op}: do not send `spot`. Give the address as text.")
         if isinstance(o, AddSite) and not o.address:
             found.append(f"“{o.name}” has no address. Give the one they wrote, or leave it out and say so.")
         for name in FREE:
-            text = getattr(o, name, None)
-            found += _unfit(f"{o.op} {name}", text, words)
-            # The ledger knows "it is safe", not "the building is safe". Only records speak of a place.
-            if name in PROSE and " safe " in _bare(text or ""):
-                found.append(f"{o.op} {name}: never call anything safe. Leave that out.")
+            found += _unfit(o.op, name, getattr(o, name, None), words)
     if sum(bool(_address(o)) for o in p.ops) > MAX_SITES:
         found.append(f"A board holds at most {MAX_SITES} sites.")
     if not found:  # try it now, so nobody is asked about an address in a proposal that would fail

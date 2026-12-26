@@ -328,6 +328,9 @@ BAD = {
     "safe in a task": task("Tell them it's safe"),
     "safe in a detail": site("Oak", "Vernon", detail="Safe from fire"),
     "a fire status": task("The fire is under control"),
+    "an evacuation order": task("Ridge Court is under an evacuation order"),
+    "an evacuation alert in a section": note_block("Peachland is on Evacuation Alert."),
+    "a distance, with a number they did give": task("The fire is 24 km away"),
     "a status in a title": {"op": "set_title", "title": "Out of control"},
     "coordinates": {**site("Oak", "Vernon"), "spot": {"label": "Oak", "lat": 50.0, "lon": -119.0}},
     "no address": {"op": "add_site", "name": "Oak"},
@@ -347,10 +350,25 @@ def test_what_a_model_may_not_write_goes_back_to_it_and_never_reaches_the_person
     assert reply["role"] == "tool" and "Not accepted." in reply["content"]
 
 
-def test_the_note_to_the_person_is_held_to_the_same_checks() -> None:
-    model = Script(propose(*lakeview(), note="Your home is safe."), propose(*lakeview(), note="I left nothing out."))
+@pytest.mark.parametrize("note", [
+    "Your home is safe.", "The building is safe.", "Lakeview is under an evacuation order.",
+    "The fire is out of control.", "It is 24 km from the fire.",
+])
+def test_the_note_to_the_person_is_held_to_the_same_checks(note) -> None:
+    model = Script(propose(*lakeview(), note=note), propose(*lakeview(), note="I left nothing out."))
     result = asyncio.run(builder.draft(NEW, None, model, Places(None), Settings()))
     assert result.note == "I left nothing out." and result.calls == 2
+
+
+def test_their_own_task_about_an_order_is_kept_but_a_status_is_never_a_buildings_detail() -> None:
+    words = "If there is an evacuation order, ring Dana"
+    request = f"Lakeview in Peachland is under an evacuation order. Add the task: {words}."
+    good = [site("Lakeview", "Peachland"), task(words)]
+    bad = [site("Lakeview", "Peachland", detail="under an evacuation order"), task(words)]
+    model = Script(propose(*bad), propose(*good))
+    result = asyncio.run(builder.draft(request, None, model, Places(None), Settings()))
+    assert result.type == "preview" and result.calls == 2
+    assert result.board is not None and result.board.tasks[0].text == words and not result.board.sites[0].detail
 
 
 def test_the_persons_own_words_are_not_taken_for_invented_numbers() -> None:
