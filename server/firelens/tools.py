@@ -302,6 +302,7 @@ def situation_json(s: Situation) -> dict[str, Any]:
         "place": {"label": s.place.label, "lat": s.place.lat, "lon": s.place.lon, "exact": s.place.exact},
         "level": s.level.value,
         "headline": advice.headline(s),
+        **advice.brief(s),
         "notices": advice.notices(s),
         "radius_km": s.radius_km,
         "as_of": s.snapshot.taken_at.isoformat(),

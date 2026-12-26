@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from shapely.geometry import mapping
@@ -206,5 +206,10 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
 
     app.include_router(boards_router(Boards(pool) if pool else None, store, places, admit))
     if WEB.is_dir():
+        @app.get("/boards", include_in_schema=False)
+        @app.get("/b/{board_id}", include_in_schema=False)
+        async def page() -> FileResponse:  # one page; the browser reads its own address
+            return FileResponse(WEB / "index.html")
+
         app.mount("/", StaticFiles(directory=WEB, html=True))
     return app
