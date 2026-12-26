@@ -6,7 +6,7 @@ import {
   ApiError, type MapData, type Op, type Preview, type Situation, type Spot,
 } from "../api";
 import { Drill, Plate, Prompt, Top, EMERGENCY_INFO } from "../ui";
-import { count, evacuationsDown, keepBoard, urgent, whereChecked } from "./lib";
+import { count, evacuationsDown, keepBoard, urgentRefs, whereChecked } from "./lib";
 import { Ask, Form, MapPane, Steps, useNarrow, type Build } from "./pieces";
 
 type Saved = (id: string, token: string) => void;
@@ -26,7 +26,7 @@ function Review({ source, buildings, map, children, footer }: {
   const data = useMapData();
   const sites = buildings.map((b, i) => ({ id: b.id, n: i + 1, name: b.name, lat: b.spot.lat, lon: b.spot.lon, level: b.situation.level }));
   const down = evacuationsDown(buildings.flatMap((b) => b.situation.notices));
-  const pane = map && buildings.length > 0 && <MapPane data={data} sites={sites} />;
+  const pane = map && buildings.length > 0 && <MapPane data={data} sites={sites} near={urgentRefs(buildings)} />;
   return (
     <div className="board-page">
       <Drill source={source ?? data?.source} />
@@ -57,7 +57,7 @@ export function Unavailable() {
 
 /** Building, where it will be checked, who looks after it. */
 function DraftTable({ rows, onRemove }: {
-  rows: { id: string; name: string; detail: string; spot: Spot; person: string; situation: Situation }[];
+  rows: { id: string; name: string; detail: string; spot: Spot; person: string }[];
   onRemove?: (id: string) => void;
 }) {
   return (
@@ -67,9 +67,7 @@ function DraftTable({ rows, onRemove }: {
         {rows.map((r) => (
           <tr key={r.id}>
             <th scope="row">
-              <b>{r.name}</b>
-              {r.detail && <span className="soft"> {r.detail}</span>}
-              {urgent(r.situation.level) && <><br /><span className={`tag ${r.situation.level}`}>{r.situation.status}</span></>}
+              <b>{r.name}</b> {r.detail && <span className="soft">{r.detail}</span>}
             </th>
             <td>{whereChecked(r.spot)}</td>
             <td>

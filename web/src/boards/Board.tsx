@@ -8,7 +8,7 @@ import {
 import { Drill, Num, Plate, Prompt, Sheet, Tag, Top, useCopy, EMERGENCY_INFO } from "../ui";
 import { Unavailable } from "./draft";
 import {
-  evacuationsDown, forgetBoard, keepBoard, lastSeen, myBoards, news, ordered, problems, see, shortTime, urgent, type Seen,
+  evacuationsDown, forgetBoard, keepBoard, lastSeen, myBoards, news, ordered, problems, see, shortTime, urgent, urgentRefs, type Seen,
 } from "./lib";
 import { MapPane, Steps, useBuild, useNarrow } from "./pieces";
 import { AddSiteSheet, ChangeSheet, LinkText, Message, PersonSheet, ShareSheet, SiteSheet, StepList, TaskSheet, TitleSheet } from "./sheets";
@@ -169,7 +169,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
   const name = (s: Site) => <button type="button" className="name" onClick={() => setOpen({ kind: "site", id: s.id })}>{s.name}</button>;
 
   const pane = view.board.blocks.some((b) => b.type === "map") && (
-    <MapPane data={data} onSite={showSite} sites={sites.map((s, i) => ({
+    <MapPane data={data} onSite={showSite} near={urgentRefs(sites.map((s) => view.sites[s.id]!))} sites={sites.map((s, i) => ({
       id: s.id, n: i + 1, name: s.name, lat: s.spot.lat, lon: s.spot.lon, level: situation(s).level }))} />
   );
 

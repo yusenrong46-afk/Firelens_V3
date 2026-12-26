@@ -56,6 +56,7 @@ table.draft th:nth-child(2) { width: 40%; }
 table.draft .label { display: none; }
 table.draft .quiet { display: block; }
 table.draft + .soft { padding-top: 8px; }
+table.draft th .soft { display: inline-block; }
 .review section > .soft, .review section > ul { padding-top: 2px; }
 .note { padding: 12px 14px; border-radius: 6px; background: var(--wash); }
 .pre { white-space: pre-line; overflow-wrap: anywhere; }

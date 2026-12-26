@@ -111,11 +111,21 @@ export function Ask({ id, question, onAnswer }: { id: string; question: Question
 const NOBODY_SAVED: Place[] = [];
 
 /** The map, with a way back to the buildings that are off it. */
-export function MapPane({ data, sites, onSite }: { data: MapData | null; sites: MapSite[]; onSite?: (id: string) => void }) {
+export function MapPane({ data, sites, near, onSite }: {
+  data: MapData | null; sites: MapSite[]; near: string[]; onSite?: (id: string) => void;
+}) {
   const pane = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const [focus, setFocus] = useState<Focus | null>(null);
   const off = sites.filter((s) => hidden.includes(s.id)).map((s) => s.n);
+  const framed = useRef(false);
+
+  // Once, when there are records to frame: a refresh must not move a map someone is reading.
+  useEffect(() => {
+    if (framed.current || !data || !near.length) return;
+    framed.current = true;
+    setFocus({ refs: near, n: 1 });
+  }, [data, near]);
 
   useEffect(() => { // printed, the map keeps its size on screen, which its markers need, and is scaled to the paper
     const style = () => pane.current!.style;

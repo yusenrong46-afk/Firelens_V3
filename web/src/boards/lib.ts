@@ -20,6 +20,10 @@ export function ordered<T extends { id: string }>(sites: T[], views: Record<stri
     .map((x) => x.site);
 }
 
+/** What the map frames first: the areas over the buildings inside one, and the fire nearest each. */
+export const urgentRefs = (views: { situation: Situation }[]) => views.filter((v) => urgent(v.situation.level)).flatMap(
+  ({ situation }) => [...situation.evacuations.filter((e) => e.km === 0), ...situation.fires.slice(0, 1)].map((r) => r.ref));
+
 /** What the server says it could not check or refresh, once each. */
 export const problems = (views: Record<string, SiteView>) =>
   [...new Set(Object.values(views).flatMap((v) => v.situation.notices).filter((n) => n.includes("could not be")))];
