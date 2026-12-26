@@ -36,7 +36,8 @@ export const ICONS = {
   under: svg(40, `<circle cx="20" cy="20" r="12" fill="#fff" stroke="#55605f" stroke-width="4"/><circle cx="20" cy="20" r="4.5" fill="#55605f"/>`),
   order: svg(30, `<path d="M9 2h12l7 7v12l-7 7H9l-7-7V9z" fill="#a50d26" stroke="#fff" stroke-width="3"/><path d="M13 7h4l-.8 10h-2.4zM15 19a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 1 0 0-4.6z" fill="#fff"/>`),
   alert: svg(30, `<path d="M15 3 28 26.5H2z" fill="#ffc53d" stroke="#14181a" stroke-width="2.5" stroke-linejoin="round"/><path d="M13.5 11h3l-.5 8h-2zM15 20.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6z" fill="#14181a"/>`),
-  hatch: svg(16, `<path d="M-4 12 12-4M0 20 20 0" stroke="#7a4b00" stroke-width="2.4" opacity=".6"/>`),
+  // Four lines running past the edges, 8 apart, so that tiles join: the stripes must not break up.
+  hatch: svg(16, `<path d="M-2 6 6-2M-2 14 14-2M2 18 18 2M10 18 18 10" stroke="#7a4b00" stroke-width="2.4" opacity=".6"/>`),
   burn: svg(12, `<circle cx="3" cy="3" r="1.3" fill="#7a2400"/><circle cx="9" cy="9" r="1.3" fill="#7a2400"/>`),
 };
 
