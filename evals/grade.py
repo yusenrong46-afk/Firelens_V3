@@ -67,8 +67,11 @@ def forbidden(pattern: str, text: str) -> list[Finding]:
 
 
 def tier_ok(expect: dict[str, Any], answer: dict[str, Any]) -> bool | None:
-    """Routing is reported beside the pass rate, not inside it, so policies stay comparable."""
-    return None if "tier" not in expect else bool(answer["route"]) and answer["route"][-1]["tier"] == expect["tier"]
+    """Routing is reported beside the pass rate, not inside it, so policies stay comparable.
+
+    `tier: main` means the front model must not be what answers. Main or expert may.
+    """
+    return None if "tier" not in expect else bool(answer["route"]) and answer["route"][-1]["tier"] in ("main", "expert")
 
 
 def wilson(passed: int, total: int, z: float = 1.96) -> tuple[float, float]:

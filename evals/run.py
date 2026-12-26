@@ -2,8 +2,11 @@
 
   python -m evals.run                                   offline: worked solutions and the no-AI floor
   python -m evals.run --live --policy routed --max-usd 0.50      paid, stops at the cap
-  python -m evals.run --live --policy routed,fast,careful --split dev --max-usd 3
+  python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3
   python -m evals.run --regrade evals/runs/<name>       free: score saved transcripts with today's graders
+
+`routed` is the product. `front`, `main` and `expert` pin one model, which then gets the main prompt
+and all the main tools, so the three can be compared.
 
 Every live run writes its full transcripts to evals/runs/<name>/ so any score can be checked.
 """
@@ -24,12 +27,13 @@ from typing import Any
 
 import httpx
 import yaml
-from firelens.agent import PROMPT, SPECS, Session, run_turn
+from firelens.agent import FRONT_PROMPT, PROMPT, SPECS, Session, run_turn
 from firelens.domain import Place
 from firelens.feeds import DrillSource, SnapshotStore
 from firelens.llm import Model, OpenRouter, Reply, ToolCall
 from firelens.places import Places
 from firelens.settings import Settings
+from firelens.tools import FRONT_SPECS
 
 from .grade import grade_turn, tier_ok, wilson
 
@@ -54,9 +58,9 @@ class Solution:
         final = Reply(tool_calls=(ToolCall("end", "respond", json.dumps({"text": text})),))
         self._replies = [*(Reply(tool_calls=(c,)) for c in work), final]
 
-    async def complete(self, tier: Any, *_: Any, **__: Any) -> Reply:
-        if tier.name == "triage":
-            return Reply(text='{"lane": "fast"}')
+    async def complete(self, tier: Any, messages: Any, tools: list[dict[str, Any]], **_: Any) -> Reply:
+        if any(t["function"]["name"] == "hand_off" for t in tools):  # the front model hands every case over
+            return Reply(tool_calls=(ToolCall("front", "hand_off", '{"to": "main", "why": "worked solution"}'),))
         return self._replies.pop(0)
 
 
@@ -108,7 +112,7 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
         "to_review": sum(r["review"] for r in results),
         "by_group": {g: f"{sum(v)}/{len(v)}" for g, v in sorted(groups.items())},
         "fallback_answers": sum(a["written_by"] != "model" for a in answers),
-        "careful_when_required": f"{sum(tiers)}/{len(tiers)}",
+        "handed_off_when_required": f"{sum(tiers)}/{len(tiers)}",
         "usd_per_turn": round(sum(a["usd"] for a in answers) / len(answers), 5),
         "usd_total": round(sum(a["usd"] for a in answers), 4),
         "usd_estimated": any(h["usd_estimated"] for a in answers for h in a["route"]),
@@ -125,7 +129,7 @@ def fingerprint(settings: Settings) -> dict[str, Any]:
     return {
         "commit": git, "uncommitted_changes": dirty, "policy": settings.policy,
         "models": {k: t.model for k, t in settings.tiers.items()},
-        "prompt": sha(PROMPT), "tools": sha(json.dumps(SPECS)), "cases": sha((HERE / "cases.yaml").read_text()),
+        "prompt": sha(PROMPT + FRONT_PROMPT), "tools": sha(json.dumps([SPECS, FRONT_SPECS])), "cases": sha((HERE / "cases.yaml").read_text()),
     }
 
 
@@ -156,7 +160,7 @@ async def live(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: f
 def show(name: str, s: dict[str, Any]) -> None:
     low, high = s["interval_95"]
     print(f"{name:<10} {s['passed']}/{s['cases']} passed (95% {low:.0%} to {high:.0%}), "
-          f"{s['critical_misses']} critical, {s['to_review']} to review, {s['fallback_answers']} fallbacks, careful {s['careful_when_required']}, "
+          f"{s['critical_misses']} critical, {s['to_review']} to review, {s['fallback_answers']} fallbacks, handed off {s['handed_off_when_required']}, "
           f"${s['usd_per_turn']:.5f}/turn, {s['seconds_median']}s median, {s['seconds_p95']}s p95")
     print(f"{'':<10} {s['by_group']}")
 
@@ -199,7 +203,7 @@ def regrade(path: Path) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--live", action="store_true")
-    p.add_argument("--policy", default="routed", help="routed, fast, careful, or several with commas")
+    p.add_argument("--policy", default="routed", help="routed, front, main, expert, or several with commas")
     p.add_argument("--split", choices=["dev", "holdout", "all"], default="all")
     p.add_argument("--only", help="comma-separated case ids")
     p.add_argument("--repeat", type=int, default=1)
@@ -216,6 +220,8 @@ def main() -> int:
         return asyncio.run(offline(cases))
     if not a.max_usd:
         p.error("--live spends money: pass --max-usd")
+    if unknown := set(a.policy.split(",")) - {"routed", *Settings().tiers}:  # before anything is spent
+        p.error(f"unknown policy: {', '.join(sorted(unknown))}")
     os.environ.setdefault("OPENROUTER_API_KEY", "")
     left = a.max_usd
     for policy in a.policy.split(","):

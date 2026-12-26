@@ -34,23 +34,36 @@ def say(text: str) -> Reply:
     return use(call("respond", text=text))
 
 
-class Script:
-    """Plays back replies in order and remembers what it was asked."""
+def hand_off(to: str = "main") -> Reply:
+    return use(call("hand_off", to=to, why="needs records"), usd=0.0001)
 
-    def __init__(self, *replies: Any, lane: str = "fast") -> None:
-        self.replies, self.lane = list(replies), lane
+
+class Script:
+    """Plays back replies in order and remembers what it was asked.
+
+    `front` scripts the front model. Without it, the front hands every question over, so a test
+    only scripts main and expert.
+    """
+
+    def __init__(self, *replies: Any, front: list[Any] | None = None) -> None:
+        self.replies, self.front = list(replies), front
         self.seen: list[tuple[str, list[dict[str, Any]], list[dict[str, Any]]]] = []
 
     async def complete(self, tier: Any, messages: Any, tools: Any, **_: Any) -> Reply:
         self.seen.append((tier.name, list(messages), tools))
-        if tier.name == "triage":
-            if isinstance(self.lane, Exception):
-                raise self.lane
-            return Reply(text=json.dumps({"lane": self.lane}), usd=0.0001)
-        reply = self.replies.pop(0)
+        replies = self.replies
+        if "hand_off" in [t["function"]["name"] for t in tools]:  # only the front model has it
+            if self.front is None:
+                return hand_off()
+            replies = self.front
+        reply = replies.pop(0)
         if isinstance(reply, Exception):
             raise reply
         return reply
+
+    @property
+    def tools(self) -> list[list[str]]:
+        return [[t["function"]["name"] for t in offered] for _, _, offered in self.seen]
 
     @property
     def tiers(self) -> list[str]:

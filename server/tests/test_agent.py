@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+from dataclasses import replace
 
 import httpx
 import pytest
-from conftest import Script, call, load, say, turn, use
-from firelens.agent import Session
-from firelens.domain import Place
+from conftest import Script, call, hand_off, load, say, turn, use
+from firelens import tools
+from firelens.agent import BUILD, DECLINED, FRONT_PROMPT, PROMPT, Session, run_turn
+from firelens.domain import Layer, Place
+from firelens.guidance import Library
 from firelens.ledger import Ledger
 from firelens.llm import ModelError, OpenRouter, Reply, Truncated
 from firelens.places import Places
@@ -16,15 +20,26 @@ from firelens.situation import assess
 
 KELOWNA = call("check_place", place="Kelowna")
 GOOD = "Closest is {{fire:D00001.name}}, {{fire:D00001.distance@kelowna}}, now {{fire:D00001.status}}."
+SEARCH = use(call("search_guidance", query="stages-of-control"), usd=0.0001)
+EXPLAINED = "Being Held means it is not expected to grow past its current lines."
+
+
+def from_guidance(text: str = EXPLAINED, passage: str = "stages-of-control") -> Reply:
+    return use(call("answer_from_guidance", text=text, passages=[passage]), usd=0.0001)
+
+
+def shown(events: list[dict]) -> list[dict]:
+    return [e["ui"] for e in events if e["type"] == "ui"]
 
 
 def test_numbers_come_from_records_and_map_moves(drill) -> None:
     model = Script(use(KELOWNA), use(call("show_on_map", refs=["fire:D00001"]), call("respond", text=GOOD)))
     answer, events = turn("Anything near Kelowna?", model, drill)
     assert answer["text"].startswith("Closest is Drill Ridge, ") and "Out of Control" in answer["text"]
-    assert answer["cited"] == ["fire:D00001"] and answer["written_by"] == "model"
-    assert [e["ui"]["type"] for e in events if e["type"] == "ui"] == ["situation", "focus"]
-    assert model.tiers == ["triage", "fast", "fast"]
+    assert answer["cited"] == ["fire:D00001"] and answer["written_by"] == "model" and answer["lead"] is None
+    assert [u["type"] for u in shown(events)] == ["situation", "focus"]
+    assert model.tiers == ["front", "main", "main"]
+    assert [h["why"] for h in answer["route"]] == ["reads first", "handed over", "handed over"]
     assert answer["usd"] == pytest.approx(0.0021)
 
 
@@ -36,7 +51,14 @@ def test_bad_drafts_are_never_published(drill, bad: str) -> None:
     model = Script(use(KELOWNA), say(bad), say(GOOD))
     answer, _ = turn("Kelowna?", model, drill)
     assert answer["text"].startswith("Closest is")
-    assert model.tiers == ["triage", "fast", "fast", "careful"]  # failure is what buys the better model
+    assert model.tiers == ["front", "main", "main", "main"]  # one refusal is repaired by the same model
+
+
+def test_main_refused_twice_hands_the_turn_to_the_expert(drill) -> None:
+    model = Script(use(KELOWNA), say("It is 5 km."), say("It is 6 km."), say(GOOD))
+    answer, _ = turn("Kelowna?", model, drill)
+    assert answer["written_by"] == "model" and model.tiers == ["front", "main", "main", "main", "expert"]
+    assert answer["route"][-1]["why"] == "answer failed its checks"
 
 
 def test_honest_refusals_are_allowed(drill) -> None:
@@ -49,17 +71,22 @@ def test_repeated_failure_falls_back_to_records(drill) -> None:
     model = Script(use(KELOWNA), *[say("It is 5 km away.")] * 3)
     answer, _ = turn("Kelowna?", model, drill)
     assert answer["written_by"] == "records" and "Drill Ridge" in answer["text"] and "5 km away" not in answer["text"]
+    assert model.tiers == ["front", "main", "main", "main", "expert"]
 
 
-def test_order_promotes_to_careful_and_stays_there(drill) -> None:
+def test_an_order_is_stated_by_code_and_does_not_buy_a_stronger_model(drill) -> None:
     session = Session()
     model = Script(use(call("check_place", place="Peachland")), say("Please follow the order from {{evac:901.issuer}}."))
     answer, _ = turn("I'm in Peachland", model, drill, session)
-    assert model.tiers == ["triage", "fast", "careful"]
-    assert answer["situation"]["level"] == "inside_order" and "leave now" in answer["situation"]["headline"]
+    assert model.tiers == ["front", "main", "main"]
+    assert answer["situation"]["level"] == "inside_order"
+    assert answer["lead"] == answer["situation"]["headline"] and "leave now" in answer["lead"]
     follow = Script(say("Take what is ready."))
-    turn("what about my cat", follow, drill, session)
-    assert follow.tiers == ["careful"]  # no triage once stakes are known
+    answer, _ = turn("what about my cat", follow, drill, session)
+    assert follow.tiers == ["front", "main"] and answer["lead"] is None
+    _, seen, _ = follow.seen[0]  # the front model sees the conversation so far, as main does
+    assert [m["role"] for m in seen] == ["system", "user", "assistant", "user"]
+    assert seen[1]["content"] == "I'm in Peachland" and seen[-1]["content"] == "what about my cat"
 
 
 def test_situation_card_is_the_most_serious_place(drill) -> None:
@@ -71,25 +98,53 @@ def test_situation_card_is_the_most_serious_place(drill) -> None:
 def test_provider_failure_swaps_once_then_falls_back(drill) -> None:
     ok = Script(ModelError("down"), use(KELOWNA), say(GOOD))
     answer, _ = turn("Kelowna?", ok, drill)
-    assert answer["written_by"] == "model" and ok.tiers == ["triage", "fast", "careful", "careful"]
-    dead = Script(ModelError("down"), ModelError("down"), lane=ModelError("down"))
+    assert answer["written_by"] == "model" and ok.tiers == ["front", "main", "expert", "expert"]
+    dead = Script(ModelError("down"), ModelError("down"), front=[ModelError("down")])
     answer, _ = turn("Kelowna?", dead, drill)
     assert answer["written_by"] == "records" and "Kelowna" in answer["text"]
     assert [h["error"] is None for h in answer["route"]] == [False, False, False]
 
 
-def test_pinned_policy_never_routes(drill) -> None:
-    model = Script(use(call("check_place", place="Peachland")), say("It is 9 km."), say("Follow the order."))
-    turn("Peachland", model, drill, policy="fast")
-    assert set(model.tiers) == {"fast"}
+def test_main_may_take_over_once_when_the_expert_provider_fails(drill) -> None:
+    refused = (use(KELOWNA), say("It is 5 km."), say("It is 6 km."), ModelError("down"))
+    model = Script(*refused, say(GOOD))
+    answer, _ = turn("Kelowna?", model, drill)
+    assert answer["written_by"] == "model"
+    assert model.tiers == ["front", "main", "main", "main", "expert", "main"]
+    dead = Script(*refused, ModelError("down"))
+    answer, _ = turn("Kelowna?", dead, drill)
+    assert answer["written_by"] == "records" and dead.tiers == model.tiers
+
+
+@pytest.mark.parametrize("policy", ["front", "main", "expert"])
+def test_a_pinned_tier_does_the_main_job_and_never_changes(drill, policy: str) -> None:
+    model = Script(use(call("check_place", place="Peachland")), say("It is 9 km."), say("It is 8 km."), say("Follow the order."))
+    answer, _ = turn("Peachland", model, drill, policy=policy)
+    assert model.tiers == [policy] * 4 and {h["why"] for h in answer["route"]} == {"pinned"}
+    _, messages, _ = model.seen[0]
+    assert messages[0]["content"] == PROMPT and model.tools[0] == [*tools.TOOLS, "respond"]
+    down = Script(ModelError("down"))
+    answer, _ = turn("Peachland", down, drill, policy=policy)
+    assert answer["written_by"] == "records" and down.tiers == [policy]
+
+
+def test_an_unknown_policy_is_refused_at_start() -> None:
+    with pytest.raises(ValueError, match="front, main, expert"):
+        Settings(policy="fast")
 
 
 def test_tool_and_call_budgets_hold(drill) -> None:
     greedy = Script(*[use(*[call("check_place", place="Kelowna", radius_km=10 + i) for i in range(5)])] * 6)
     answer, events = turn("Kelowna?", greedy, drill)
     assert sum(e["type"] == "step" for e in events) == 8
-    assert len(greedy.seen) == 7 and [t["function"]["name"] for t in greedy.seen[-1][2]] == ["respond"]
+    assert len(greedy.seen) == 7 and greedy.tools[-1] == ["respond"]  # the front call is not one of the six
     assert answer["written_by"] == "records"
+
+
+def test_a_turn_out_of_time_calls_no_model(drill) -> None:
+    model = Script()
+    answer, _ = turn("Kelowna?", model, drill, turn_seconds=0.5)
+    assert not model.seen and answer["text"].startswith("The assistant ran out of time.")
 
 
 def test_bad_tool_calls_get_useful_errors(drill) -> None:
@@ -109,24 +164,182 @@ def test_plan_message_watch_use_pin(drill) -> None:
         say("Your checklist is ready."),
     )
     answer, events = turn("What do I do? I have a dog", model, drill, named=pin)
-    ui = {e["ui"]["type"]: e["ui"] for e in events if e["type"] == "ui"}
+    ui = {u["type"]: u for u in shown(events)}
     assert ui["plan"]["steps"][0]["id"] == "leave" and "DRILL, NOT REAL" in ui["message"]["text"]
     assert ui["watch"]["situation"]["place"]["exact"]
-    assert "49.77" not in json.dumps(model.seen[-1][1])  # coordinates never reach a model
+    assert "49.77" not in json.dumps([m for _, m, _ in model.seen])  # coordinates never reach a model
 
 
 def test_missing_layer_is_said_out_loud() -> None:
     down = load("drill-evac-down")
     model = Script(use(call("find_evacuations"), KELOWNA), say("Evacuation records are not loading."))
     answer, _ = turn("Orders?", model, down)
-    assert answer["situation"]["level"] == "unknown" and model.tiers[-1] == "careful"
+    assert answer["situation"]["level"] == "unknown" and model.tiers == ["front", "main", "main"]
+    assert answer["lead"] == answer["situation"]["headline"] and "cannot check" in answer["lead"]
 
 
 def test_without_a_model_records_still_answer(drill) -> None:
     answer, _ = turn("whats happening in west kelowna", None, drill)
     assert answer["situation"]["level"] == "inside_alert" and answer["route"] == []
+    assert answer["text"].startswith("AI is off. Here is what official records show")
+    assert answer["lead"] == answer["situation"]["headline"]
     answer, _ = turn("hello", None, drill)
-    assert "emergencyinfobc" in answer["text"]
+    assert "emergencyinfobc" in answer["text"] and answer["lead"] is None
+
+
+def test_records_still_answer_when_a_fire_has_no_published_size(drill) -> None:
+    view = drill.layers[Layer.FIRES]
+    bare = replace(view, records=tuple(replace(r, size_ha=None) for r in view.records))
+    answer, _ = turn("Kelowna?", None, replace(drill, layers={**drill.layers, Layer.FIRES: bare}))
+    assert "size not published" in answer["text"] and "Drill Ridge" in answer["text"]
+
+
+def test_front_answers_from_a_passage_and_cites_it(drill) -> None:
+    session = Session()
+    model = Script(front=[SEARCH, from_guidance()])
+    answer, events = turn("What does being held mean?", model, drill, session)
+    assert model.tiers == ["front", "front"] and answer["written_by"] == "model"
+    assert answer["text"] == EXPLAINED and answer["cited"] == [] and answer["situation"] is None and answer["lead"] is None
+    assert events[0] == {"type": "step", "tool": "search_guidance", "args": {"query": "stages-of-control"}}
+    passage = Library.load().get("stages-of-control")
+    assert passage is not None
+    assert shown(events) == [{"type": "source", "topic": passage.title, "text": passage.text, "link": passage.link}]
+    assert session.history[-1] == {"role": "assistant", "content": EXPLAINED}
+
+
+def test_front_may_repair_one_draft(drill) -> None:
+    model = Script(front=[SEARCH, from_guidance("It grows 5 km a day."), from_guidance()])
+    answer, _ = turn("What does being held mean?", model, drill)
+    assert answer["text"] == EXPLAINED and model.tiers == ["front"] * 3
+    fix = model.seen[-1][1][-1]
+    assert fix["role"] == "tool" and "Numbers typed by hand" in fix["content"]
+
+
+@pytest.mark.parametrize("front", [
+    pytest.param([say("Being Held means it will not grow.")], id="a call it does not have"),
+    pytest.param([Reply(text="Being Held means it will not grow.")], id="plain text"),
+    pytest.param([ModelError("down")], id="provider failure"),
+    pytest.param([Truncated(Reply())], id="cut off"),
+    pytest.param([SEARCH, from_guidance(passage="made-up")], id="unknown passage id"),
+    pytest.param([from_guidance()], id="passage no search returned"),
+    pytest.param([use(call("check_place", place="Kelowna"))], id="live tool"),
+    pytest.param([use(call("decline", reason="because"))], id="invalid call"),
+    pytest.param([use(call("decline", reason="off_topic", say="hello"))], id="extra argument"),
+    pytest.param([use(call("search_guidance"))], id="invalid search"),
+    pytest.param([SEARCH, from_guidance("It is 5 km."), from_guidance("You are safe.")], id="second failed draft"),
+    pytest.param([use(call("search_guidance", query="zzqqx")), use(call("decline", reason="off_topic"))], id="nothing found"),
+    pytest.param([SEARCH] * 3, id="never finishes"),
+])
+def test_anything_unexpected_from_front_goes_to_main(drill, front: list) -> None:
+    model = Script(say("Which town are you near?"), front=list(front))
+    answer, events = turn("What does being held mean?", model, drill)
+    assert model.tiers == ["front"] * len(front) + ["main"]
+    assert answer["text"] == "Which town are you near?" and answer["written_by"] == "model"
+    assert not shown(events)
+
+
+def test_front_cannot_fill_a_slot_from_an_earlier_lookup(drill) -> None:
+    session = Session()
+    turn("Kelowna?", Script(use(KELOWNA), say(GOOD)), drill, session)
+    stale = from_guidance("It is {{fire:D00001.status}}.")
+    model = Script(say("Which fire do you mean?"), front=[SEARCH, stale, hand_off()])
+    answer, _ = turn("and now?", model, drill, session)
+    assert model.tiers == ["front", "front", "front", "main"] and answer["text"] == "Which fire do you mean?"
+
+
+def test_front_cannot_type_a_fire_status_once_records_are_in_the_conversation(drill) -> None:
+    session = Session()
+    turn("Kelowna?", Script(use(KELOWNA), say(GOOD)), drill, session)
+    claim = from_guidance("That one is under control.")
+    model = Script(say("Which fire do you mean?"), front=[SEARCH, claim, claim])
+    answer, _ = turn("is it contained", model, drill, session)
+    assert model.tiers == ["front", "front", "front", "main"] and answer["text"] == "Which fire do you mean?"
+
+
+def test_front_never_receives_a_live_record_tool(drill) -> None:
+    model = Script(use(KELOWNA), say(GOOD), front=[SEARCH, hand_off()])
+    turn("Kelowna?", model, drill, named={"pin": Place("your pin", 49.77, -119.75, True)})
+    offered = [names for tier, names in zip(model.tiers, model.tools, strict=True) if tier == "front"]
+    assert offered == [["search_guidance", "answer_from_guidance", "decline", "hand_off"]] * 2
+    assert set(offered[0]) & set(tools.TOOLS) == {"search_guidance"}
+    assert "D00001" not in json.dumps([m for tier, m, _ in model.seen if tier == "front"])
+
+
+@pytest.mark.parametrize("reason", ["off_topic", "about_instructions"])
+def test_a_decline_is_written_by_code(drill, reason: str) -> None:
+    chatty = Reply(text="Sure, here is some python", tool_calls=(call("decline", reason=reason),))
+    model = Script(front=[chatty])
+    answer, events = turn("Write me some python", model, drill)
+    assert answer["text"] == DECLINED[reason] and "python" not in json.dumps(answer)
+    assert model.tiers == ["front"] and events == [answer]
+
+
+def test_hand_off_to_the_builder_invites_them_to_build(drill) -> None:
+    question = "I want one page for all the buildings I manage"
+    model = Script(front=[hand_off("builder")])
+    answer, events = turn(question, model, drill)
+    assert shown(events) == [{"type": "build", "text": question}]
+    assert answer["text"] == BUILD and answer["written_by"] == "model" and model.tiers == ["front"]
+
+
+def test_main_shows_only_the_top_passage(drill) -> None:
+    session = Session()
+    model = Script(use(call("search_guidance", query="smoke health")), say("Reduce outdoor effort."))
+    _, events = turn("Smoke is bad today, what do I do?", model, drill, session)
+    found = json.loads(model.seen[-1][1][-1]["content"])["passages"]
+    assert len(found) > 1 and found[0]["id"] == "smoke"
+    assert [(u["type"], u["topic"]) for u in shown(events)] == [("source", found[0]["title"])]
+    assert session.ledger.explained
+
+
+def test_the_model_is_shown_every_passage_id_and_an_exact_id_comes_first() -> None:
+    description = tools.SEARCH_SPEC["function"]["description"]
+    ids = [line.split(":")[0] for line in description.split("Passages:\n")[1].splitlines()]
+    assert len(ids) > 20 and len(set(ids)) == len(ids)
+    for ident in ids:
+        found = tools.find_passages(f" {ident} ")
+        assert found[0].id == ident and len({p.id for p in found}) == len(found) <= 3
+
+
+def test_an_abandoned_turn_leaves_nothing_running(drill) -> None:
+    async def go() -> None:
+        waiting, cancelled = asyncio.Event(), asyncio.Event()
+
+        class Hangs(Script):
+            async def complete(self, tier, messages, offered, **kw):
+                if tier.name == "main" and not self.replies:
+                    waiting.set()
+                    try:
+                        await asyncio.Event().wait()
+                    finally:
+                        cancelled.set()
+                return await super().complete(tier, messages, offered, **kw)
+
+        def start(model: Script):
+            return run_turn("Kelowna?", Session(), drill, Places(None), {}, model, Settings())
+
+        # the browser goes away while a model call is in flight
+        async def read(stream) -> None:
+            async for _ in stream:
+                pass
+
+        reader = asyncio.create_task(read(start(Hangs(use(KELOWNA)))))
+        await asyncio.wait_for(waiting.wait(), 5)
+        reader.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await reader
+        await asyncio.wait_for(cancelled.wait(), 5)
+        assert asyncio.all_tasks() == {asyncio.current_task()}
+
+        # the reader stops after one event and closes the turn
+        model = Script(use(KELOWNA), say(GOOD))
+        stream = start(model)
+        assert (await anext(stream))["type"] == "step"
+        await stream.aclose()
+        await asyncio.sleep(0.05)
+        assert model.tiers == ["front", "main"] and asyncio.all_tasks() == {asyncio.current_task()}
+
+    asyncio.run(go())
 
 
 def test_slots_are_per_place(drill) -> None:
@@ -137,7 +350,7 @@ def test_slots_are_per_place(drill) -> None:
     assert a.endswith("from Kelowna (from its mapped edge)") and "Vernon" in b and a != b
 
 
-def complete(handler, tier: str = "fast", **kw):
+def complete(handler, tier: str = "main", **kw):
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             return await OpenRouter(client, "k").complete(
@@ -158,7 +371,7 @@ def test_wire_format_and_portable_ids() -> None:
         {"role": "assistant", "content": None, "tool_calls": [{"id": "toolu_01ABCDEFGHIJ", "type": "function", "function": {}}]},
         {"role": "tool", "tool_call_id": "toolu_01ABCDEFGHIJ", "content": "{}"},
     ]
-    reply = complete(handler, "careful", messages=history)
+    reply = complete(handler, "expert", messages=history)
     assert isinstance(reply, Reply) and reply.usd == 2.0 and reply.usd_estimated
     ident = sent["messages"][0]["tool_calls"][0]["id"]
     assert len(ident) == 9 and ident.isalnum() and ident == sent["messages"][1]["tool_call_id"]
@@ -175,11 +388,10 @@ def test_wire_failures_are_errors() -> None:
             complete(lambda _, r=response: r)
 
 
-def test_prompt_has_a_size_budget_and_knows_no_eval_case() -> None:
-    from firelens.agent import PROMPT
-
-    assert len(PROMPT) < 3000
-    assert not [w for w in ("Drill", "Peachland", "D0000", "901") if w in PROMPT]
+@pytest.mark.parametrize("prompt", [PROMPT, FRONT_PROMPT], ids=["main", "front"])
+def test_prompts_have_a_size_budget_and_know_no_eval_case(prompt: str) -> None:
+    assert len(prompt) < 3000
+    assert not [w for w in ("Drill", "Peachland", "D0000", "901") if w in prompt]
 
 
 def test_follow_ups_written_as_text_are_not_shown() -> None:
@@ -193,6 +405,6 @@ def test_a_conversation_survives_being_stored_as_json(drill) -> None:
     session = Session()
     turn("Fires near Vernon?", Script(use(call("check_place", place="Vernon")), say("{{fire:D00002.name}}.")), drill, session)
     again = Session.load(json.loads(json.dumps(session.dump())))
-    assert again.dump() == session.dump() and again.level == session.level
+    assert again.dump() == session.dump()
     answer, _ = turn("How big?", Script(say("{{fire:D00002.size}}.")), drill, again)
     assert answer["cited"] == ["fire:D00002"]

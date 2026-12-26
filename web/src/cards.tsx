@@ -112,16 +112,11 @@ export function Message({ place, text }: { place: string; text: string }) {
   );
 }
 
-const TOPIC: Record<string, string> = {
-  evacuation_stages: "Evacuation alerts and orders", stages_of_control: "Stages of control", perimeters: "Mapped perimeters",
-  smoke: "Smoke", official_contacts: "Who to contact",
-};
-
 export function Extra({ ui, onSave, savedLabels }: { ui: Ui; onSave: (s: Situation) => void; savedLabels: string[] }) {
   if (ui.type === "plan") return <Plan place={ui.place} steps={ui.steps} />;
   if (ui.type === "message") return <Message place={ui.place} text={ui.text} />;
   if (ui.type === "source") return (
-    <section className="card"><h3>{TOPIC[ui.topic]}</h3><p>{ui.text}</p><a href={ui.link} target="_blank" rel="noreferrer">Official source</a></section>
+    <section className="card"><h3>{ui.topic}</h3><p>{ui.text}</p><a href={ui.link} target="_blank" rel="noreferrer">Official source</a></section>
   );
   if (ui.type === "watch") {
     const { label } = ui.situation.place, saved = savedLabels.includes(label);
@@ -136,7 +131,7 @@ export function Extra({ ui, onSave, savedLabels }: { ui: Ui; onSave: (s: Situati
   return null;
 }
 
-const TIER: Record<string, string> = { triage: "Sorted by", fast: "Answered by", careful: "Answered by" };
+const TIER: Record<string, string> = { front: "Read by", main: "Answered by", expert: "Answered by" };
 
 export function Route({ answer }: { answer: Answer }) {
   if (!answer.route.length) return null;
