@@ -293,7 +293,8 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
           {edit && !sites.length && <button type="button" onClick={() => setOpen({ kind: "add-site" })}>Add a building</button>}
         </section>
       );
-      case "map": return narrow && <div key={b.id} className="map-strip">{pane}</div>;
+      // The phone design leaves the map out when it could not draw a single order or alert.
+      case "map": return narrow && !evacDown && <div key={b.id} className="map-strip">{pane}</div>;
       case "tasks": return tasks;
       case "contacts": return people;
       case "message": return <section key={b.id}><h2>Message tenants</h2><Message view={view} sites={sites} /></section>;
@@ -333,6 +334,8 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
           {narrow && edit && <button type="button" onClick={() => setOpen({ kind: "share" })}>Share</button>}
         </div>
       </header>
+
+      <Printed view={view} sites={sites} records={records} />
 
       <div className="split">
         <main className="column">
@@ -387,8 +390,6 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       {open?.kind === "task" && <TaskSheet view={view} id={open.id} change={save} onClose={close} onRemoved={removed} />}
       {open?.kind === "person" && <PersonSheet view={view} id={open.id} change={save} onClose={close} onRemoved={removed} />}
       {open?.kind === "title" && <TitleSheet view={view} change={save} onClose={close} />}
-
-      <Printed view={view} sites={sites} records={records} />
     </div>
   );
 }

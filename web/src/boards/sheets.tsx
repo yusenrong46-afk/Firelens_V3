@@ -93,25 +93,31 @@ export function ShareSheet({ view, token, viewToken, onClose, onDeleted }: {
   const [link, setLink] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [at, setAt] = useState<"view" | "edit">("view");
   const url = (t: string) => `${location.origin}/b/${view.id}#${t}`;
-  const run = async (act: () => Promise<void>) => {
-    setError(""); setStatus("");
+  const run = async (section: "view" | "edit", act: () => Promise<void>) => {
+    setAt(section); setError(""); setStatus("");
     try { await act(); } catch (e) { setError((e as Error).message); }
   };
   // The server keeps no view token, only its hash: one made here is copied again rather than replaced.
-  const copyView = () => run(async () => {
+  const copyView = () => run("view", async () => {
     const fresh = !viewToken.current;
     if (fresh) viewToken.current = (await newViewLink(view.id, token)).view_token;
     setLink(url(viewToken.current));
     await copy(url(viewToken.current), fresh ? "View link copied. Any earlier view link has stopped working." : "View link copied.");
   });
-  const turnOff = () => run(async () => {
+  const turnOff = () => run("view", async () => {
     await dropViewLink(view.id, token);
     viewToken.current = "";
     setLink("");
     setStatus("The view link is off.");
   });
-  const copyEdit = () => run(async () => { setLink(url(token)); await copy(url(token), "Edit link copied."); });
+  const copyEdit = () => run("edit", async () => { setLink(url(token)); await copy(url(token), "Edit link copied."); });
+  const outcome = (section: "view" | "edit") => at === section && <>
+    <p role="status">{status || (link && said)}</p>
+    {link && said.startsWith("Could not") && <LinkText url={link} />}
+    {error && <p className="error" role="alert">{error}</p>}
+  </>;
 
   return (
     <Sheet title="Share this board" onClose={onClose}>
@@ -122,19 +128,18 @@ export function ShareSheet({ view, token, viewToken, onClose, onDeleted }: {
           <button type="button" className="primary" onClick={copyView}>Copy view link</button>
           <button type="button" onClick={turnOff}>Turn off</button>
         </div>
+        {outcome("view")}
       </section>
       <section className="share">
         <h2>Edit link</h2>
         <p>Anyone with this link can change the board. Keep a copy: without an account it is the only way back in.</p>
         <div className="row"><button type="button" onClick={copyEdit}>Copy edit link</button></div>
+        {outcome("edit")}
       </section>
-      <p role="status">{status || (link && said)}</p>
-      {link && said.startsWith("Could not") && <LinkText url={link} />}
-      {error && <p className="error" role="alert">{error}</p>}
       <section className="share">
         <h2>Delete board</h2>
         <p>Removes the board, its history and both links for everyone. This cannot be undone.</p>
-        <Confirm go="Delete board" ask={`Delete “${view.board.title}” for everyone? This cannot be undone.`} yes="Delete this board"
+        <Confirm go="Delete board" ask={`Delete “${view.board.title}” for everyone?`} yes="Delete this board"
           onYes={async () => { await deleteBoard(view.id, token); onDeleted(); }} />
       </section>
     </Sheet>

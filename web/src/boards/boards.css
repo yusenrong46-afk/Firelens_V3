@@ -179,9 +179,13 @@ table.draft th .soft { display: inline-block; }
 @page { size: letter; margin: 0.5in; }
 @media print {
   .board-page { display: block; height: auto; }
-  .board-head, .column .bar, .scroll > :not(.map-strip), .offview, .map-tools, .map-records, dialog { display: none !important; }
+  .board-head, .column .bar, .scroll > :not(.map-strip), .offview span, .map-tools, .map-records, dialog { display: none !important; }
   .board-page > .split, .column, .scroll { display: block; padding: 0; overflow: visible; }
-  .printed { display: grid; gap: 16px; }
+  /* The map may not hold every building, so what says which are missing stays, as words. */
+  .offview { position: static; display: block; max-width: none; min-height: 0; padding: 4px 0; box-shadow: none; color: var(--ink); }
+  .pane.chipped > .map { top: 36px; }
+  .printed { display: block; }
+  .printed > * + * { margin-top: 16px; }
   .printed h1 { font-size: 36px; }
   .printed table th:nth-child(1) { width: 35%; }
   .printed table th:nth-child(2) { width: 31%; }

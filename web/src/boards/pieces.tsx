@@ -10,7 +10,8 @@ export function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
   useEffect(() => {
     const media = query();
-    const on = () => setNarrow(media!.matches);
+    // Printing swaps the media under the page. Rearranging the board then prints blank sheets.
+    const on = () => { if (!window.matchMedia("print").matches) setNarrow(media!.matches); };
     media?.addEventListener("change", on);
     return () => media?.removeEventListener("change", on);
   }, []);
@@ -143,7 +144,7 @@ export function MapPane({ data, sites, near, onSite }: {
     <div ref={pane} className={`pane ${off.length ? "chipped" : ""}`}>
       {off.length > 0 && (
         <button type="button" className="offview" onClick={() => setFocus((f) => ({ refs: [], n: (f?.n ?? 0) + 1 }))}>
-          {offView(off)} Show all
+          {offView(off)} <span>Show all</span>
         </button>
       )}
       <FireMap data={data} focus={focus} pin={null} saved={NOBODY_SAVED} sites={sites} onSite={onSite} onView={setHidden} />
