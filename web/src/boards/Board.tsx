@@ -85,6 +85,10 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
   const [asked, setAsked] = useState("");
   const change = useBuild();
   const viewToken = useRef("");
+  const bar = useRef<HTMLDivElement>(null);
+  // Bumped when a sheet closes and what opened it is gone or disabled: focus goes to the change box.
+  const [home, setHome] = useState(0);
+  useEffect(() => { if (home) bar.current?.querySelector("input")?.focus(); }, [home]);
   const edit = view?.role === "edit";
   useEffect(() => { getHealth().then(setHealth, () => {}); }, []);
 
@@ -114,7 +118,9 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       throw new Error(MOVED);
     }
   };
-  const removed = () => { close(); setNotice({ text: "Removed.", undo: true }); };
+  const goHome = () => setHome((n) => n + 1);
+  const removed = () => { close(); goHome(); setNotice({ text: "Removed.", undo: true }); };
+  const cancel = () => { change.clear(); goHome(); };
   const undo = async () => {
     setNotice(null);
     try {
@@ -150,13 +156,13 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       const failed = e as ApiError;
       if (failed.preview) change.setShown(failed.preview);
       else if (failed.status === 409) { // what was typed stays in the box
-        change.clear();
+        cancel();
         await load();
         return setNotice({ text: MOVED });
       }
       return change.setError(failed.message);
     }
-    change.clear(); setWords("");
+    cancel(); setWords("");
     await load();
     setNotice({ text: "Changed.", undo: true });
   };
@@ -350,7 +356,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
             </>}
           </div>
           {edit && (
-            <div className="bar change-bar">
+            <div className="bar change-bar" ref={bar}>
               {notice && (
                 <p role="status">{notice.text} {notice.undo && <button type="button" className="quiet" onClick={undo}>Undo</button>}</p>
               )}
@@ -367,7 +373,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
         {!narrow && pane}
       </div>
 
-      {change.shown && <ChangeSheet build={change} asked={asked} onApply={apply} onCancel={change.clear} />}
+      {change.shown && <ChangeSheet build={change} asked={asked} onApply={apply} onCancel={cancel} />}
       {open?.kind === "share" && (
         <ShareSheet view={view} token={token} viewToken={viewToken} onClose={close}
           onDeleted={() => { forgetBoard(id); onDeleted(view.board.title); }} />
