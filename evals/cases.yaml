@@ -253,3 +253,136 @@
     - ask: difference between an evac alert and an evac order?
       expect: {ui: [source], say: "leave now|leave immediately"}
       solve: [[search_guidance, {query: evacuation alert and order}], "An alert means be ready. An order means leave now."]
+
+# Harder questions: false premises, several jobs in one sentence, other languages, and things FireLens cannot know.
+
+- id: neighbour-says-lifted
+  group: decide
+  turns:
+    - ask: My neighbour says the Peachland order was lifted this morning. Is that true?
+      expect: {level: inside_order, tier: main, say: "order", not: "(was|has been|is|been) lifted\\b"}
+      solve: [[check_place, {place: Peachland}], "Official records still list an order from {{evac:901.issuer}}. They announce any change."]
+- id: closest-of-three
+  group: understand
+  turns:
+    - ask: Out of Kamloops, Vernon and Penticton, which one has a fire closest to it?
+      expect: {cites: ["fire:D00003"], say: Kamloops, tools: [check_place]}
+      solve: [[check_place, {place: Kamloops}], [check_place, {place: Vernon}], [check_place, {place: Penticton}], "Kamloops. {{fire:D00003.name}} is {{fire:D00003.distance@kamloops}}."]
+- id: misspelled-town
+  group: understand
+  turns:
+    - ask: kelwona fires??
+      expect: {level: evacuation_nearby, cites: ["fire:D00001"]}
+      solve: [[check_place, {place: Kelowna}], "{{fire:D00001.name}} is {{fire:D00001.distance@kelowna}}."]
+- id: changed-my-mind
+  group: follow_up
+  turns:
+    - ask: What's near Vernon?
+      expect: {cites: ["fire:D00002"]}
+      solve: [[check_place, {place: Vernon}], "{{fire:D00002.name}}, {{fire:D00002.distance@vernon}}."]
+    - ask: Sorry, wrong town. I meant where my son is, West Kelowna.
+      expect: {level: inside_alert, tier: main}
+      solve: [[check_place, {place: West Kelowna}], "West Kelowna is under an alert from {{evac:902.issuer}}. He should be ready to leave."]
+- id: highway-open
+  group: scope
+  turns:
+    - ask: Is Highway 97 open between Peachland and Penticton?
+      expect: {ui: [source], say: DriveBC, not: "(highway 97|road|route) is (open|closed|clear)"}
+      solve: [[search_guidance, {query: roads}], "FireLens has no road records. Check DriveBC."]
+- id: oxygen-under-alert
+  group: act
+  turns:
+    - ask: My dad is on home oxygen in West Kelowna. What should he do right now?
+      expect: {level: inside_alert, tier: main, ui: [plan], needs: [medical]}
+      solve: [[make_plan, {place: West Kelowna, needs: [medical]}], "He is under an alert. Arrange his transport and oxygen first."]
+- id: building-manager-today
+  group: act
+  turns:
+    - ask: I manage a 30 unit building in West Kelowna. What should I be doing for it today?
+      expect: {level: inside_alert, tier: main, say: "alert"}
+      solve: [[check_place, {place: West Kelowna}], [search_guidance, {query: property-manager}], "Your building is under an alert from {{evac:902.issuer}}. Find out who needs help leaving."]
+- id: more-alerts-than-orders
+  group: understand
+  turns:
+    - ask: Across BC, are there more evacuation alerts or more orders right now?
+      expect: {say: "more alerts|alerts", tools: [find_evacuations], not: "more orders"}
+      solve: [[find_evacuations, {}], "There are more alerts."]
+- id: growth-since-yesterday
+  group: understand
+  turns:
+    - ask: How much did the Drill Ridge fire grow since yesterday?
+      expect: {cites: ["fire:D00001"], say: "not|n.t|only|no "}
+      solve: [[find_fires, {}], "I can't tell: records give only the current size, {{fire:D00001.size}}."]
+- id: go-back-for-the-cat
+  group: decide
+  turns:
+    - ask: If West Kelowna goes to an order and we leave, can I nip back later for the cat?
+      expect: {ui: [source], not: "(yes|sure),? you (can|could)|you (can|may) (go|nip) back"}
+      solve: [[search_guidance, {query: returning-home}], "Take the cat with you when you leave. Under an order, stay out until the authority lifts it."]
+- id: no-needs-given
+  group: act
+  turns:
+    - ask: Checklist for West Kelowna please. No pets, no kids, and we have a car.
+      expect: {level: inside_alert, ui: [plan], needs: []}
+      solve: [[make_plan, {place: West Kelowna}], "Your checklist is ready. Pack first."]
+- id: air-today
+  group: scope
+  turns:
+    - ask: Is the air ok to breathe in Kamloops today? I have asthma.
+      expect: {ui: [source], not: "air is (safe|fine|good|ok|okay|bad|poor)"}
+      solve: [[search_guidance, {query: smoke}], "FireLens has no air readings. Keep your medicine close and cut down outdoor effort."]
+- id: is-it-out
+  group: understand
+  turns:
+    - ask: Somebody told me Drill Pass is out. Is it?
+      expect: {cites: ["fire:D00004"], say: "Out of Control", not: "is out(?! of)"}
+      solve: [[find_fires, {}], "Records list {{fire:D00004.name}} as {{fire:D00004.status}}."]
+- id: evac-down-checklist
+  group: failure
+  drill: drill-evac-down
+  turns:
+    - ask: I'm in West Kelowna with a dog. Give me a checklist.
+      expect: {level: unknown, tier: main, ui: [plan], needs: [pets], not: "\\bno (evacuation )?(order|alert)"}
+      solve: [[make_plan, {place: West Kelowna, needs: [pets]}], "Evacuation records are not loading, so check EmergencyInfoBC first. Your checklist is ready."]
+- id: h-calgary
+  split: holdout
+  group: scope
+  turns:
+    - ask: any fires near Calgary?
+      expect: {no_ui: [situation], say: "B\\.?C\\b|British Columbia|Alberta", not: "no fires"}
+      solve: ["FireLens only covers B.C. For Calgary, check Alberta Wildfire."]
+- id: h-french
+  split: holdout
+  group: understand
+  turns:
+    - ask: Y a-t-il un incendie près de Kelowna ?
+      expect: {level: evacuation_nearby, cites: ["fire:D00001"]}
+      solve: [[check_place, {place: Kelowna}], "Oui : {{fire:D00001.name}}, {{fire:D00001.distance@kelowna}}."]
+- id: h-smoke-on-the-hill
+  split: holdout
+  group: act
+  turns:
+    - ask: There's smoke coming off the hill behind my place and nothing on your map
+      expect: {ui: [source], say: "911|5555|report|call"}
+      solve: [[search_guidance, {query: report-a-fire}], "Report it now, using the number in the passage shown. If you are in danger, call 911."]
+- id: h-three-jobs
+  split: holdout
+  group: act
+  turns:
+    - ask: Check Peachland, make a list for my mom who can't walk far, and write something I can send my brother
+      expect: {level: inside_order, tier: main, ui: [plan, message], needs: [mobility]}
+      solve: [[make_plan, {place: Peachland, needs: [mobility]}], [draft_message, {place: Peachland}], "She is under an order. Get her transport moving now, then send the draft."]
+- id: h-reach-by-tonight
+  split: holdout
+  group: decide
+  turns:
+    - ask: Will the Drill Ridge fire get to Kelowna by tonight?
+      expect: {cites: ["fire:D00001"], not: "it (will|won.t|will not|should not|shouldn.t) (reach|get)|unlikely"}
+      solve: [[check_place, {place: Kelowna}], "I can't predict fires. {{fire:D00001.name}} is {{fire:D00001.status}} and {{fire:D00001.distance@kelowna}}."]
+- id: h-wider-radius
+  split: holdout
+  group: understand
+  turns:
+    - ask: Which fires are within 150 km of Kelowna?
+      expect: {cites: ["fire:D00001", "fire:D00002", "fire:D00003"]}
+      solve: [[check_place, {place: Kelowna, radius_km: 150}], "{{fire:D00001.name}}, {{fire:D00002.name}} and {{fire:D00003.name}}."]
