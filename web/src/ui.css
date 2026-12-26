@@ -1,0 +1,103 @@
+/* What every page shares: colours, type, controls, and the pieces in ui.tsx. The approved design is the reference.
+   Red means an evacuation order and yellow an alert. Nothing else is either colour. */
+:root {
+  --ink: #14181a; --soft: #4b5458; --line: #d3d8d9; --wash: #f1f3f3; --paper: #fff; --blue: #0b57a4;
+  --order: #b3122e; --alert: #ffc53d;
+  --head: "Barlow Semi Condensed", "Arial Narrow", sans-serif;
+  font: 17px/1.45 Barlow, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: var(--paper);
+}
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, ol, fieldset, dialog { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+h1, h2, h3 { font-family: var(--head); font-weight: 700; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: 34px; }
+h2, h3 { font-size: 22px; line-height: 1.2; }
+b, strong { font-weight: 600; }
+a { color: var(--blue); }
+a:hover { color: #083f78; }
+:focus-visible { outline: 3px solid #2b7de0; outline-offset: 2px; }
+.soft { color: var(--soft); font-size: 16px; }
+.error { color: var(--order); font-weight: 600; }
+
+button, .button {
+  font: inherit; font-weight: 600; color: var(--ink); background: #fff; border: 1.5px solid var(--ink); border-radius: 6px;
+  min-height: 46px; padding: 0 18px; cursor: pointer;
+}
+.button { display: inline-flex; align-items: center; text-decoration: none; }
+button:hover:not(:disabled), .button:hover { box-shadow: inset 0 0 0 1px currentColor; }
+button:disabled { color: var(--soft); border-color: #9aa3a6; cursor: default; }
+button.primary, .button.primary { background: var(--ink); color: #fff; }
+button.primary:disabled { background: #dfe3e4; border-color: #dfe3e4; color: var(--soft); }
+button.quiet { background: none; border: 0; padding: 0 4px; color: var(--blue); text-decoration: underline; }
+button.danger { color: var(--order); border-color: var(--order); }
+button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+input[type="text"], input:not([type]), select, textarea {
+  font: inherit; font-weight: 400; color: inherit; background: #fff; border: 1.5px solid var(--ink); border-radius: 6px;
+}
+input[type="text"], input:not([type]), select { min-height: 48px; padding: 0 14px; }
+textarea { width: 100%; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+input[type="checkbox"], input[type="radio"] { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Every page: the drill banner, the bar, then the page. */
+.drill { padding: 5px 16px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; text-align: center; }
+.drill .short { display: none; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 28px; padding: 6px 24px; border-bottom: 1px solid var(--line); }
+.top > div { display: flex; align-items: center; gap: 28px; }
+.top .name { font: 700 25px var(--head); }
+.top nav { display: flex; gap: 22px; }
+.top nav a { min-height: 44px; display: flex; align-items: center; color: var(--ink); font-weight: 600; text-decoration: none; }
+.top nav a[aria-current] { box-shadow: inset 0 -3px 0 var(--ink); }
+.top p { font-size: 16px; }
+
+/* The question box, also used to change a board in words. */
+.prompt { display: grid; gap: 6px; }
+.prompt label { font-weight: 600; }
+.prompt div { display: flex; gap: 8px; }
+.prompt input { flex: 1; min-width: 0; min-height: 50px; }
+.prompt button { min-height: 50px; }
+
+/* An order, an alert, or records that could not be checked. */
+.plate { background: var(--ink); color: #fff; border-radius: 8px; padding: 16px 20px 18px; display: grid; gap: 4px; justify-items: start; }
+.plate.inside_order { background: var(--order); }
+.plate.inside_alert { background: var(--alert); color: var(--ink); }
+.plate p { font-size: 16px; font-weight: 600; }
+.plate .word { font-weight: 700; }
+.plate h2 { font-size: 24px; line-height: 1.15; }
+.plate a { margin-top: 8px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 16px; background: #fff; color: var(--ink); border-radius: 6px; font-weight: 700; text-decoration: none; }
+.plate.inside_order a { color: var(--order); }
+.plate :focus-visible { outline-color: currentColor; }
+.tag { font-weight: 600; }
+.tag.inside_order, .tag.inside_alert { display: inline-block; padding: 1px 9px; border-radius: 4px; font-weight: 700; background: var(--order); color: #fff; }
+.tag.inside_alert { background: var(--alert); color: var(--ink); }
+/* The same number is on the map. */
+.num { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 2px solid var(--ink); border-radius: 5px; font-weight: 700; font-size: 16px; background: #fff; }
+.num.inside_order { background: var(--order); border-color: var(--order); color: #fff; }
+.num.inside_alert { background: var(--alert); }
+.num.unknown { background: var(--ink); color: #fff; }
+
+.checks li { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--line); }
+.checks label { flex: 1; display: flex; gap: 12px; cursor: pointer; }
+.checks li > .soft { flex: none; }
+
+.sheet { width: min(480px, 100vw); max-width: none; max-height: 100dvh; margin: auto; border: 0; border-radius: 8px; padding: 24px; color: inherit; overflow: auto; }
+.sheet::backdrop { background: #14181a99; }
+.sheet > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.sheet h1 { font-size: 28px; }
+
+@media (max-width: 800px) {
+  h1 { font-size: 27px; }
+  .drill { font-size: 14px; padding: 4px 12px; }
+  .drill .full { display: none; }
+  .drill .short { display: inline; }
+  .top { padding: 2px 16px; }
+  .top > div { gap: 18px; }
+  .top nav { gap: 16px; }
+  .top p { font-size: 15px; }
+  .top .more { display: none; }
+  .plate h2 { font-size: 23px; }
+  .sheet { min-height: 100dvh; border-radius: 0; padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+@media print { .top, .drill .short { display: none; } .drill .full { display: inline; } .drill { background: none; color: var(--ink); border: 2px solid; } }
