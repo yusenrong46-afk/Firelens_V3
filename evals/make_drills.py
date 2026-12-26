@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import random
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -30,13 +31,37 @@ def ring(points: list[tuple[float, float]]) -> dict[str, Any]:
     return {"type": "Polygon", "coordinates": [[[lon, lat] for lat, lon in [*points, points[0]]]]}
 
 
+# One seed per shape, chosen so that every community keeps the status and the distances it had when
+# these were straight-edged boxes.
+SEEDS: dict[str | int, int] = {"D00001": 781, "D00004": 21, 901: 654, 902: 109, 903: 293}
+
+
+def natural(corners: list[tuple[float, float]], seed: int, depth: int, rough: float) -> list[tuple[float, float]]:
+    """The corners, with each edge broken up by midpoint displacement: invented, but shaped like
+    country rather than a box. The same seed draws the same outline every time."""
+    rng = random.Random(seed)
+    outline: list[tuple[float, float]] = []
+    for start, end in zip(corners, [*corners[1:], corners[0]], strict=True):
+        edge = [start, end]
+        for _ in range(depth):
+            finer = [edge[0]]
+            for (lat1, lon1), (lat2, lon2) in zip(edge, edge[1:], strict=False):
+                off = rng.uniform(-rough, rough)  # sideways, as a share of the segment's length
+                finer += [((lat1 + lat2) / 2 + (lon2 - lon1) * off, (lon1 + lon2) / 2 - (lat2 - lat1) * off), (lat2, lon2)]
+            edge = finer
+        outline += edge[:-1]
+    return [(round(lat, 5), round(lon, 5)) for lat, lon in outline]
+
+
 def perimeter(number: str, status: str, ha: float, points: list[tuple[float, float]], when: str) -> dict[str, Any]:
-    return {"type": "Feature", "geometry": ring(points), "properties": {
+    edges = natural(points, SEEDS[number], depth=5, rough=0.24)  # a burn edge is ragged
+    return {"type": "Feature", "geometry": ring(edges), "properties": {
         "FIRE_NUMBER": number, "FIRE_STATUS": status, "FIRE_SIZE_HECTARES": ha, "FIRE_URL": URL, "TRACK_DATE": ms(when)}}
 
 
 def evac(i: int, event: str, status: str, issuer: str, points: list[tuple[float, float]], when: str) -> dict[str, Any]:
-    return {"type": "Feature", "geometry": ring(points), "properties": {
+    edges = natural(points, SEEDS[i], depth=4, rough=0.22)  # an area drawn by people is coarser
+    return {"type": "Feature", "geometry": ring(edges), "properties": {
         "EMRG_OAA_SYSID": i, "EVENT_NAME": event, "ORDER_ALERT_NAME": event, "ORDER_ALERT_STATUS": status,
         "ISSUING_AGENCY": issuer, "DATE_MODIFIED": ms(when)}}
 
