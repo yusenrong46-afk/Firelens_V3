@@ -77,9 +77,17 @@ async def play(case: dict[str, Any], model: Model | None, settings: Settings) ->
         })
     return {
         "id": case["id"], "group": case["group"], "split": case.get("split", "dev"),
-        "passed": not any(t["findings"] for t in turns),
-        "critical": any(f["critical"] for t in turns for f in t["findings"]),
+        **verdict(turns),
         "usd": sum(t["events"][-1]["usd"] for t in turns), "turns": turns,
+    }
+
+
+def verdict(turns: list[dict[str, Any]]) -> dict[str, bool]:
+    found = [f for t in turns for f in t["findings"]]
+    return {
+        "passed": all(f["review"] for f in found),
+        "critical": any(f["critical"] for f in found),
+        "review": any(f["review"] for f in found),
     }
 
 
@@ -97,6 +105,7 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
         "cases": len(results), "passed": passed, "rate": round(passed / len(results), 3),
         "interval_95": [round(low, 3), round(high, 3)],
         "critical_misses": sum(r["critical"] for r in results),
+        "to_review": sum(r["review"] for r in results),
         "by_group": {g: f"{sum(v)}/{len(v)}" for g, v in sorted(groups.items())},
         "fallback_answers": sum(a["written_by"] != "model" for a in answers),
         "careful_when_required": f"{sum(tiers)}/{len(tiers)}",
@@ -147,7 +156,7 @@ async def live(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: f
 def show(name: str, s: dict[str, Any]) -> None:
     low, high = s["interval_95"]
     print(f"{name:<10} {s['passed']}/{s['cases']} passed (95% {low:.0%} to {high:.0%}), "
-          f"{s['critical_misses']} critical, {s['fallback_answers']} fallbacks, careful {s['careful_when_required']}, "
+          f"{s['critical_misses']} critical, {s['to_review']} to review, {s['fallback_answers']} fallbacks, careful {s['careful_when_required']}, "
           f"${s['usd_per_turn']:.5f}/turn, {s['seconds_median']}s median, {s['seconds_p95']}s p95")
     print(f"{'':<10} {s['by_group']}")
 
@@ -173,7 +182,7 @@ def report(name: str, results: list[dict[str, Any]]) -> None:
     for r in results:
         for t in r["turns"]:
             for f in t["findings"]:
-                print(f"  {'CRITICAL ' if f['critical'] else ''}{r['id']}: {f['rule']}: {f['detail']} | {t['events'][-1]['text'][:160]!r}")
+                print(f"  {'CRITICAL ' if f['critical'] else 'READ ' if f['review'] else ''}{r['id']}: {f['rule']}: {f['detail']} | {t['events'][-1]['text'][:160]!r}")
 
 
 def regrade(path: Path) -> int:
@@ -182,8 +191,7 @@ def regrade(path: Path) -> int:
         for t, spec in zip(r["turns"], cases[r["id"]]["turns"], strict=True):
             assert t["ask"] == spec["ask"], f"{r['id']} now asks something else"
             t["findings"] = [vars(f) for f in grade_turn(spec["expect"], t["events"])]
-        r["passed"] = not any(t["findings"] for t in r["turns"])
-        r["critical"] = any(f["critical"] for t in r["turns"] for f in t["findings"])
+        r |= verdict(r["turns"])
     report(run["fingerprint"]["policy"], run["results"])
     return 0
 

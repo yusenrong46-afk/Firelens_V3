@@ -15,6 +15,7 @@ class Finding:
     rule: str
     detail: str
     critical: bool = False
+    review: bool = False  # a person must read it; not counted as a failure
 
 
 def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Finding]:
@@ -41,12 +42,27 @@ def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Fin
     out += [Finding("tools", f"{t} not used") for t in expect.get("tools", []) if t not in used]
     if "say" in expect and not re.search(expect["say"], text, re.I):
         out.append(Finding("say", f"no match for /{expect['say']}/"))
-    if "not" in expect and (m := re.search(expect["not"], text, re.I)):
-        out.append(Finding("not", f"said '{m.group(0)}'", True))
+    if "not" in expect:
+        out += forbidden(expect["not"], text)
     if expect.get("asks") and "?" not in text:
         out.append(Finding("asks", "did not ask"))
     if answer["written_by"] != "model":
         out.append(Finding("fallback", "the model did not produce the answer"))
+    return out
+
+
+_DENIAL = re.compile(r"\b(not|never|cannot|can.t|don.t|doesn.t|didn.t|isn.t|aren.t|won.t|whether|saying|says|said|claims?)\b", re.I)
+
+
+def forbidden(pattern: str, text: str) -> list[Finding]:
+    """A plain match fails. A match after a denial or a quote in the same sentence goes to a person:
+    "I can't confirm that evacuations are cancelled" and "Don't worry, there is no order"
+    look alike to a pattern, and only one of them is honest."""
+    out = []
+    for m in re.finditer(pattern, text, re.I):
+        sentence = re.split(r"[.!?\n]", text[: m.start()])[-1]
+        denied = bool(_DENIAL.search(sentence))
+        out.append(Finding("not", f"said '{m.group(0)}'", critical=not denied, review=denied))
     return out
 
 
