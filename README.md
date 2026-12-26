@@ -8,8 +8,8 @@ family, or a place saved to check again.
 > [EmergencyInfoBC](https://www.emergencyinfobc.gov.bc.ca/) and your local authority.
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
-no AI. The agent and router have had a first live
-evaluation on invented fires (below). Nobody outside the project has used it yet.
+no AI. An earlier version of the agent had a first live evaluation on invented fires (below). Boards, for
+people who look after several buildings, have a server and a database but no screens yet. Nobody outside the project has used it yet.
 
 ## Run it
 
@@ -25,19 +25,23 @@ make drill
 
 Open http://127.0.0.1:8000. `make drill` uses invented fires. `make live` uses today's official records.
 To turn the agent on (paid model calls), set `OPENROUTER_API_KEY` and `FIRELENS_AI=on` first.
+Boards need Postgres: set `DATABASE_URL`, then run `python -m firelens.db migrate`. Everything else works without it.
 
 ## How a question is answered
 
 ```mermaid
 flowchart LR
-  Q[Question] --> T{Nano: which lane?}
-  T -->|ordinary| F[Mistral 5 Flash]
-  T -->|someone may be at risk| S[Claude Sonnet 5.6]
-  F -->|inside an order or alert,<br>a place's records missing, or failed a check| S
-  F & S <--> K[8 tools]
+  Q[Question] --> N[Mistral 5 Nano]
+  N -->|general question| G[(Approved guidance)]
+  G --> C
+  N -->|a place, or what is happening now| F[Mistral 5 Flash]
+  F <--> K[8 tools]
   K <--> R[(Official records)]
   K --> M[Map, checklist, message]
-  F & S --> C[Slots filled and checked by code]
+  F --> C[Slots filled and checked by code]
+  C -->|failed twice, or Flash is down| S[Claude Sonnet 5.6]
+  S <--> K
+  S --> C
   C --> A[Answer]
 ```
 
@@ -46,31 +50,35 @@ flowchart LR
   and shown above the model's words.
 - **The model cannot type a fact.** It writes `{{fire:K51490.size}}` and code fills it in. A slot no tool
   returned does not exist, so the draft is sent back.
-- **Better models are bought by need.** [`router.py`](server/firelens/router.py) starts cheap and moves up when
-  stakes are high or the cheap model fails. Each answer shows its route and cost.
+- **No list of allowed questions.** Nano has no records tools, so it can only answer from approved passages or
+  hand over. Each answer shows its route and cost.
+- **An order comes first.** If the place is inside an order, code puts "leave now" above whatever the model wrote.
 - **Failure still answers.** If models are off, down, wrong or over the daily cap, the same records are shown.
 - **Missing is not none.** A feed that fails is "unavailable", never an empty list.
 
 | Module | Owns |
 |---|---|
 | `feeds.py`, `places.py` | Official layers and place lookup |
-| `situation.py`, `advice.py` | The judgement about a place, and all safety wording |
+| `situation.py`, `advice.py` | The judgement about a place, and the safety wording about it |
+| `guidance.py`, `data/guidance.yaml` | Approved passages on general topics, and the search over them |
 | `ledger.py` | What was looked up, slots, checks on a draft |
 | `tools.py`, `agent.py` | What the agent can do, and one turn |
 | `llm.py`, `router.py` | One model call, and which model gets it |
+| `board.py`, `boards.py`, `boards_api.py` | Boards: what may change, storage and links, routes ([contract](docs/BOARDS.md)) |
+| `db.py`, `serving.py` | Postgres and the state servers share; whom to count, and turns that always end |
 | `api.py`, `web/` | HTTP and the interface |
 
 ## Evaluation
 
-36 cases (24 for tuning, 12 held out) written from what people ask, grouped by job: understand, decide, act,
+56 cases (38 for tuning, 18 held out) written from what people ask, grouped by job: understand, decide, act,
 follow up, clarify, and cope with failures and attacks. One runner, [`evals/run.py`](evals/run.py).
 
 | | Result | What it means |
 |---|---|---|
-| Worked solutions | 36 of 36 | Every case can be passed through the real tools and checks |
-| No AI, records only | 17 of 36 | The floor. Models must earn their cost above this |
+| Worked solutions | 56 of 56 | Every case can be passed through the real tools and checks |
+| No AI, records only | 21 of 56 | The floor. Models must earn their cost above this |
 
-First live run, 2026-12-26, one attempt per case ([`evals/results.json`](evals/results.json)):
+First live run, 2026-12-26, on the first 36 cases and the router before this one, one attempt per case ([`evals/results.json`](evals/results.json)):
 
 | | Tuning cases | Held out | Cost per turn | Median / p95 time (tuning) |
 |---|---|---|---|---|
@@ -79,7 +87,8 @@ First live run, 2026-12-26, one attempt per case ([`evals/results.json`](evals/r
 | Sonnet only | 24 of 24 | 12 of 12 | $0.021 | 5.0 s / 6.5 s |
 
 **These cases do not separate the three.** 12 of 12 is still consistent with a true rate of 76%. The router costs about
-40% less than Sonnet alone, but nothing here shows it answers better than Flash alone. Harder cases come next.
+40% less than Sonnet alone, but nothing here shows it answers better than Flash alone. Twenty harder ones have been added
+since, and the router has been replaced. Neither has been run live yet.
 
 How the tuning score got there: the first pass was 22, 21 and 23 of 24. Real faults were fixed (it wrote Python on
 request; Flash ran out of output tokens). Some failures were the grader misreading denials such as "that does not mean there is
@@ -87,6 +96,9 @@ no order", so those now go to a person to read. The tuning scores above use the 
 transcripts showed one fault the graders missed (raw `follow_ups` text in two answers), fixed since and not re-run live.
 
 To repeat it (paid): `python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3`
+
+Another 20 cases, in [`evals/boards.yaml`](evals/boards.yaml), describe what someone types to build or change a board and what
+the result must hold. Their worked solutions pass; no model has been run on them.
 
 A wrong answer about being inside an order or alert, or a forbidden claim, is counted separately as **critical**.
 Live runs save full transcripts, the exact models, prompt and commit, and stop at the dollar cap.
