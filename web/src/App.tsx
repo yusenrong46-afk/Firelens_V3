@@ -16,7 +16,7 @@ const doing = (tool: string, args: Record<string, unknown>): string => ({
   check_place: `Checking official records for ${args.place === "pin" ? "your pin" : args.place}`,
   find_fires: "Searching fires across B.C.", find_evacuations: "Searching evacuation orders and alerts",
   show_on_map: "Moving the map", make_plan: "Building your checklist", draft_message: "Drafting a message",
-  watch_place: "Setting up a saved place", explain: "Looking up the official meaning",
+  watch_place: "Setting up a saved place", search_guidance: "Looking up the guidance",
 }[tool] ?? "Working");
 
 /** Only **bold** and "- " lists; everything else is plain text. */

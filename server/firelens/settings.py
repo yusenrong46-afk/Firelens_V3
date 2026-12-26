@@ -20,11 +20,12 @@ def _tiers() -> dict[str, Tier]:
     # Prices are a fallback estimate (OpenRouter list, 2026-12-26). The provider's own
     # reported cost is used whenever it is present.
     return {
-        "triage": Tier("triage", env("FIRELENS_MODEL_TRIAGE", "mistralai/mistral-5-nano"), 0.042, 0.12, "low"),
-        "fast": Tier("fast", env("FIRELENS_MODEL_FAST", "mistralai/mistral-5-flash"), 0.084, 0.24, "low"),
-        "careful": Tier(
-            "careful", env("FIRELENS_MODEL_CAREFUL", "anthropic/claude-sonnet-5.6"), 2.0, 10.0, "low"
-        ),
+        # reads every question first
+        "front": Tier("front", env("FIRELENS_MODEL_FRONT", "mistralai/mistral-5-nano"), 0.042, 0.12, "low"),
+        # places, current conditions and people's own situations
+        "main": Tier("main", env("FIRELENS_MODEL_MAIN", "mistralai/mistral-5-flash"), 0.084, 0.24, "low"),
+        # the backup when main fails
+        "expert": Tier("expert", env("FIRELENS_MODEL_EXPERT", "anthropic/claude-sonnet-5.6"), 2.0, 10.0, "low"),
     }
 
 
@@ -38,9 +39,11 @@ class Settings:
     tiers: dict[str, Tier] = field(default_factory=_tiers)
 
     # One turn
-    max_model_calls: int = 6
+    max_front_calls: int = 3
+    max_model_calls: int = 6  # main and expert; the front model's calls are counted apart
     max_tool_calls: int = 8
     turn_seconds: float = 45.0
+    front_seconds: float = 8.0
     call_seconds: float = 25.0
     max_output_tokens: int = 2000
 
@@ -51,3 +54,7 @@ class Settings:
     asks_per_minute: int = 8
     feed_ttl_seconds: float = 300.0
     feed_max_stale_seconds: float = 1800.0
+
+    def __post_init__(self) -> None:
+        if self.policy != "routed" and self.policy not in self.tiers:
+            raise ValueError(f"FIRELENS_POLICY must be routed, {', '.join(self.tiers)}: not {self.policy!r}")

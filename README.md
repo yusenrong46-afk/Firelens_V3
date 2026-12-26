@@ -86,7 +86,7 @@ request; Flash ran out of output tokens). Some failures were the grader misreadi
 no order", so those now go to a person to read. The tuning scores above use the corrected graders. The held-out
 transcripts showed one fault the graders missed (raw `follow_ups` text in two answers), fixed since and not re-run live.
 
-To repeat it (paid): `python -m evals.run --live --policy routed,fast,careful --split dev --max-usd 3`
+To repeat it (paid): `python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3`
 
 A wrong answer about being inside an order or alert, or a forbidden claim, is counted separately as **critical**.
 Live runs save full transcripts, the exact models, prompt and commit, and stop at the dollar cap.

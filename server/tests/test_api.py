@@ -50,7 +50,7 @@ def test_saved_place_by_name_and_session_memory() -> None:
 
 
 def test_daily_cap_turns_ai_off_but_not_the_map() -> None:
-    c = client(Script(say("Hello."), lane="fast"), daily_usd_cap=0.0005)
+    c = client(Script(say("Hello.")), daily_usd_cap=0.0005)
     assert ask(c, "hi")[-1]["written_by"] == "model"
     assert c.get("/api/health").json()["ai"] is False
     assert ask(c, "Kelowna")[-1]["written_by"] == "records"
