@@ -1,4 +1,4 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BoardView, Level, Near, Preview, Question, SiteView, Situation } from "../api";
 import { Boards } from "./Boards";
@@ -23,7 +23,7 @@ const near = (km: number, name = "Drill Ridge"): Near =>
 const situation = (level: Level, more: Partial<Situation> = {}): Situation => ({
   place: { label: "Peachland", lat: 49.77, lon: -119.73, exact: false }, level, headline: `Headline for ${level}.`,
   status: WORDS[level][0], act: WORDS[level][1], nearest: "Drill Ridge, 6.6 km", notices: level === "unknown" ? [DOWN] : [],
-  radius_km: 50, as_of: "2026-08-14T17:00:00Z", fires: [near(6.6)], evacuations: [], ...more,
+  radius_km: 50, as_of: "2026-08-14T17:00:00Z", as_of_text: "Aug 14, 2026, 10:00 B.C. time", fires: [near(6.6)], evacuations: [], ...more,
 });
 const shownFor = (level: Level, more: Partial<Situation> = {}): SiteView => ({
   situation: situation(level, more), message: `Official words for ${level}.`,
@@ -326,6 +326,19 @@ test("a phone lists each building once, under the plates when it has one", async
   click("Show all 5");
   expect(document.querySelectorAll(".plate")).toHaveLength(5);
   expect(list().getAllByRole("listitem")).toHaveLength(1);
+});
+
+test("printing does not rearrange the page under the printer", async () => {
+  let print = false, changed = () => {};
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() { return query === "print" ? print : !print; },
+    addEventListener(_: string, on: () => void) { changed = on; }, removeEventListener() {},
+  }));
+  await openBoard();
+  print = true; // the screen query stops matching while the page is on paper
+  act(() => changed());
+  expect(document.querySelector(".list")).toBeTruthy();
+  expect(document.querySelector("table.sites")).toBeNull();
 });
 
 test("what changed since the last visit is said where it belongs, and drills are never compared with live records", async () => {

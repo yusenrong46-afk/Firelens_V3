@@ -68,7 +68,7 @@ table.draft th .soft { display: inline-block; }
 .checks label, .checks .read { flex: 1; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
 .checks li { align-items: flex-start; justify-content: space-between; }
 .checks .read { display: flex; gap: 12px; }
-.checks li > button.person { flex: none; max-width: 40%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; font-weight: 400; text-align: right; text-decoration: underline 1px var(--line); text-underline-offset: 4px; overflow-wrap: anywhere; }
+.checks li > button.person { flex: none; min-width: 44px; max-width: 40%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; font-weight: 400; text-align: right; text-decoration: underline 1px var(--line); text-underline-offset: 4px; overflow-wrap: anywhere; }
 .checks li > button.person:hover { box-shadow: none; text-decoration-color: currentColor; }
 .mark-box { flex: none; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 4px; }
 .mark-box.done { background: var(--ink); box-shadow: inset 0 0 0 4px #fff; }
@@ -80,7 +80,7 @@ table.draft th .soft { display: inline-block; }
 
 .just-saved, .stale { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 8px; }
 .link-text { width: 100%; }
-.map-strip .pane { height: 220px; margin: 0 -16px; }
+.map-strip .pane { margin: 0 -16px; }
 
 /* Starting: the boards this browser holds, then the description. */
 .describe { display: flex; flex-wrap: wrap; gap: 48px; width: 100%; max-width: 1120px; margin: 0 auto; padding: 48px 24px; }
@@ -146,13 +146,21 @@ table.draft th .soft { display: inline-block; }
   .board-head button:not(.title) { padding: 0 14px; }
   .plates { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
   .plate-box, .plates > .all { flex: none; }
-  .map-strip .pane { height: 220px; }
+  /* A strip has no room for the map's controls, as on the map page. The credit and any "could not load" note stay. */
+  .map-strip .pane { height: 190px; }
+  .map-strip :is(.map-tools, .map-records, .map-legend, .maplibregl-ctrl-bottom-right) { display: none; }
+  /* Over so short a map the chip would cover buildings: it takes a line of its own. */
+  .map-strip .offview { position: static; display: block; width: 100%; max-width: none; border-radius: 0; box-shadow: none; padding: 0 16px; }
+  .map-strip .pane.chipped > .map { top: 44px; }
+  .map-strip .pane.chipped .map-top { top: 8px; }
   .offview { top: 8px; left: 8px; max-width: calc(100% - 68px); font-size: 15px; }
   .pane.chipped .map-top { top: 60px; }
   .list li { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
   .list li > div { flex: 1; min-width: 0; }
   .list .who { flex: none; max-width: 30%; }
-  .emergency a { display: inline-block; min-width: 44px; margin: -13px 0; padding: 13px 0; text-align: center; }
+  .emergency { line-height: 44px; } /* so that the two links' targets do not lie on each other */
+  .emergency a { position: relative; }
+  .emergency a::after { content: ""; position: absolute; inset: -12px -13px; }
   nav.row a { min-height: 44px; display: inline-flex; align-items: center; padding-right: 16px; font-weight: 600; }
   .review .pane { height: 240px; margin: 0 -16px; }
   table.draft, table.draft tbody, table.draft tr, table.draft th, table.draft td { display: block; }
@@ -165,15 +173,20 @@ table.draft th .soft { display: inline-block; }
   .describe aside { flex-basis: 100%; }
   .tell { flex-basis: 100%; }
   .plain { padding: 24px 16px; }
+  /* The shared bar's short links get a 44px target without taking more room. */
+  .top nav a, .top p a { position: relative; }
+  .top nav a::after { content: ""; position: absolute; inset: 0 -7px; }
+  .top p a::after { content: ""; position: absolute; inset: -13px; }
 }
 
-/* Too short to pin anything, such as a small screen zoomed in: the page scrolls as one. */
+/* Too short to pin anything, such as a small screen zoomed in: the page scrolls as one.
+   Not while someone is typing: a phone keyboard shortens the page too, and the box must stay above it. */
 @media screen and (max-height: 520px) {
-  .board-page { height: auto; min-height: 100dvh; }
-  .board-page > .split { flex: none; }
-  .scroll { flex: none; overflow: visible; }
-  .bar { max-height: none; }
-  .board-page > .split > .pane { height: 420px; }
+  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) { height: auto; min-height: 100dvh; }
+  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) > .split { flex: none; }
+  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) .scroll { flex: none; overflow: visible; }
+  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) .bar { max-height: none; }
+  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) > .split > .pane { height: 420px; }
 }
 
 @page { size: letter; margin: 0.5in; }
