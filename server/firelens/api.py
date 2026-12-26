@@ -20,7 +20,18 @@ from . import advice
 from .agent import run_turn
 from .boards import Boards
 from .boards_api import boards_router
-from .db import Busy, MemoryStore, PostgresStore, Store, Unavailable, hashed, make_pool
+from .build_api import build_router
+from .db import (
+    Busy,
+    Drafts,
+    MemoryStore,
+    PostgresStore,
+    Store,
+    Unavailable,
+    hashed,
+    make_checkpoint_pool,
+    make_pool,
+)
 from .domain import Layer, Place, Snapshot
 from .feeds import DrillSource, LiveSource, SnapshotStore
 from .llm import DailyBudget, Metered, Model, OpenRouter
@@ -33,6 +44,7 @@ from .tools import situation_json
 log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
 NEW_BOARDS_PER_HOUR = 10  # per address; questions per minute are in settings
+BUILDS_PER_HOUR = 20
 
 
 class Body(BaseModel):
@@ -92,6 +104,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     if model is None and settings.ai_enabled and settings.api_key:
         model = OpenRouter(client, settings.api_key)
     pool = make_pool(settings.database_url) if settings.database_url else None
+    checkpoints = make_checkpoint_pool(settings.database_url) if settings.database_url else None
     local = MemoryStore()  # all there is without a database, and the rate limit while it is down
     state: Store = PostgresStore(pool) if pool else local
     budget = DailyBudget(settings.daily_usd_cap, state)
@@ -100,15 +113,16 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     limits: dict[str, tuple[int, int, Any]] = {  # most, seconds, what to say
         "ask": (settings.asks_per_minute, 60, "Too many questions in a minute. The map still works."),
         "create": (NEW_BOARDS_PER_HOUR, 3600, {"message": "Too many new boards. Try again in an hour."}),
+        "build": (BUILDS_PER_HOUR, 3600, {"message": "Too many builds. Try again in an hour."}),
     }
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if pool:
-            await pool.open()  # does not wait: a database that is down must not stop the map
+        for p in filter(None, (pool, checkpoints)):
+            await p.open()  # does not wait: a database that is down must not stop the map
         yield
-        if pool:
-            await pool.close()
+        for p in filter(None, (pool, checkpoints)):
+            await p.close()
         await client.aclose()
 
     app = FastAPI(title="FireLens", version="3.0.0a1", lifespan=lifespan)
@@ -204,7 +218,11 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
-    app.include_router(boards_router(Boards(pool) if pool else None, store, places, admit))
+    boards = Boards(pool) if pool else None
+    app.include_router(boards_router(boards, store, places, admit))
+    app.include_router(build_router(
+        boards, Drafts(pool) if pool else None, checkpoints, store, places, model, budget, settings, admit
+    ))
     if WEB.is_dir():
         app.mount("/", StaticFiles(directory=WEB, html=True))
     return app

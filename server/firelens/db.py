@@ -2,9 +2,10 @@
 
 Conversations, today's spend and rate limits live in Postgres when DATABASE_URL is set, so any
 server can take the next request, and in this process's memory when it is not. A database that
-cannot be reached raises `Unavailable`: callers degrade, and never guess.
+cannot be reached raises `Unavailable`: callers degrade, and never guess. Boards being drafted
+need the database: who may act on one is in `drafts`, the work itself in LangGraph's checkpoints.
 
-  python -m firelens.db migrate    apply the SQL in migrations/, each file once
+  python -m firelens.db migrate    apply the SQL in migrations/, each file once, and LangGraph's
   python -m firelens.db cleanup    delete what has expired
 
 Neon pools per transaction, so nothing here may outlive one: no session locks, LISTEN or SET.
@@ -17,6 +18,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import secrets
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -27,6 +29,8 @@ from importlib import resources
 from typing import Any, Protocol
 
 import psycopg
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
@@ -40,8 +44,11 @@ BUSY_SECONDS = 60  # a turn that crashed frees its conversation after this
 KEEP_CONVERSATION = timedelta(hours=24)
 KEEP_BOARD = timedelta(days=180)  # since it was last opened
 KEEP_LIMITS = timedelta(days=1)
+KEEP_DRAFT = timedelta(hours=24)  # since it was started
 MAX_IN_MEMORY = 500  # conversations
 MIGRATION_LOCK = 4_607_001  # any fixed number; held only by the migrating transaction
+CHECKPOINT_LOCK = 4_607_002  # likewise, for LangGraph's tables
+CHECKPOINTS = ("checkpoints", "checkpoint_blobs", "checkpoint_writes")  # LangGraph's, keyed by thread_id
 
 clock = time.time  # places rate-limit windows. A name, so tests can hold it still.
 
@@ -72,11 +79,20 @@ def without_nul(value: Any) -> Any:
 
 def make_pool(url: str) -> AsyncConnectionPool:
     """Small, opened by the app. Nothing is prepared: a transaction pooler may change servers."""
+    return _pool(url)
+
+
+def make_checkpoint_pool(url: str) -> AsyncConnectionPool:
+    """For LangGraph's checkpointer, which wants every statement committed and rows as dicts."""
+    return _pool(url, autocommit=True, row_factory=dict_row)
+
+
+def _pool(url: str, **connection: Any) -> AsyncConnectionPool:
     return AsyncConnectionPool(
         url, min_size=0, max_size=POOL_SIZE, open=False,
         timeout=CONNECT_SECONDS, reconnect_timeout=CONNECT_SECONDS,
         check=AsyncConnectionPool.check_connection,  # idle connections die between requests
-        kwargs={"prepare_threshold": None, "connect_timeout": max(2, int(CONNECT_SECONDS))},
+        kwargs={**connection, "prepare_threshold": None, "connect_timeout": max(2, int(CONNECT_SECONDS))},
     )
 
 
@@ -214,6 +230,99 @@ class PostgresStore:
         return row[0] <= most
 
 
+@dataclass(frozen=True)
+class DraftClaim:
+    """One step's hold on one draft."""
+
+    id: str
+    board_id: str | None  # the board being edited; None: a new one
+    until: Any  # releasing or using up the draft must match it
+
+
+class Drafts:
+    """Who may act on a draft, and that only one step of it runs at a time, on whichever server."""
+
+    def __init__(self, pool: AsyncConnectionPool) -> None:
+        self.pool = pool
+
+    async def create(self, token_hash: str, board_id: str | None, seconds: float) -> DraftClaim:
+        """A new draft, already claimed for its first step."""
+        draft_id = secrets.token_urlsafe(12)
+        async with transaction(self.pool) as db:
+            cursor = await db.execute(
+                "INSERT INTO drafts (id, token_hash, board_id, busy_until)"
+                " VALUES (%s, %s, %s, now() + make_interval(secs => %s)) RETURNING busy_until",
+                (draft_id, token_hash, board_id, seconds),
+            )
+            row = await cursor.fetchone()
+        assert row is not None
+        return DraftClaim(draft_id, board_id, row[0])
+
+    async def claim(self, draft_id: str, token_hash: str, seconds: float) -> DraftClaim | None:
+        """None: no such draft, wrong token or expired. `Busy`: another step is running."""
+        mine = " WHERE id = %s AND token_hash = %s AND created_at > now() - %s"
+        values = (draft_id, token_hash, KEEP_DRAFT)
+        async with transaction(self.pool) as db:
+            cursor = await db.execute(
+                "UPDATE drafts SET busy_until = now() + make_interval(secs => %s)" + mine
+                + " AND (busy_until IS NULL OR busy_until <= now()) RETURNING board_id, busy_until",
+                (seconds, *values),
+            )
+            if row := await cursor.fetchone():
+                return DraftClaim(draft_id, row[0], row[1])
+            if await (await db.execute("SELECT 1 FROM drafts" + mine, values)).fetchone():
+                raise Busy
+        return None
+
+    async def release(self, claim: DraftClaim) -> None:
+        async with transaction(self.pool) as db:
+            await db.execute(
+                "UPDATE drafts SET busy_until = NULL WHERE id = %s AND busy_until = %s", (claim.id, claim.until)
+            )
+
+    async def delete(self, draft_id: str) -> None:
+        async with transaction(self.pool) as db:
+            await _forget(db, draft_id)
+
+    @staticmethod
+    async def use_up(db: psycopg.AsyncConnection, claim: DraftClaim) -> bool:
+        """Delete it inside the caller's transaction, so a draft is saved at most once. False: not ours."""
+        cursor = await db.execute(
+            "DELETE FROM drafts WHERE id = %s AND busy_until = %s", (claim.id, claim.until)
+        )
+        if cursor.rowcount:
+            await _forget(db, claim.id)
+        return bool(cursor.rowcount)
+
+
+async def _forget(db: psycopg.AsyncConnection, draft_id: str) -> None:
+    await db.execute("DELETE FROM drafts WHERE id = %s", (draft_id,))
+    for table in CHECKPOINTS:
+        await db.execute(f"DELETE FROM {table} WHERE thread_id = %s".encode(), (draft_id,))
+
+
+async def _checkpoint_tables(url: str) -> None:
+    """LangGraph creates and upgrades its own tables; the app never does.
+
+    Its setup builds indexes CONCURRENTLY, so it cannot run inside a transaction. One migrator at a
+    time holds a transaction lock beside it. The index build waits for every snapshot, so nobody
+    waits inside a statement, and the lock is asked for without parameters: a parameterised query
+    keeps its snapshot until the transaction ends.
+    """
+    ask = f"SELECT pg_try_advisory_xact_lock({CHECKPOINT_LOCK})".encode()
+    async with await psycopg.AsyncConnection.connect(url, prepare_threshold=None) as lock:
+        while True:
+            row = await (await lock.execute(ask)).fetchone()
+            if row and row[0]:
+                break
+            await lock.rollback()
+            await asyncio.sleep(0.1)
+        async with await psycopg.AsyncConnection.connect(
+            url, autocommit=True, prepare_threshold=None, row_factory=dict_row
+        ) as db:
+            await AsyncPostgresSaver(db).setup()
+
+
 async def migrate(url: str) -> list[str]:
     """Apply what has not been applied. One transaction, so a failed run changes nothing."""
     folder = resources.files("firelens") / "migrations"
@@ -231,6 +340,7 @@ async def migrate(url: str) -> list[str]:
                 await db.execute(file.read_bytes())
                 await db.execute("INSERT INTO migrations (name) VALUES (%s)", (file.name,))
                 applied.append(file.name)
+    await _checkpoint_tables(url)
     return applied
 
 
@@ -242,9 +352,14 @@ async def cleanup(url: str) -> dict[str, int]:
             " AND (busy_until IS NULL OR busy_until < now())", KEEP_CONVERSATION),
         "boards": ("DELETE FROM boards WHERE opened_at < now() - %s", KEEP_BOARD),
         "rate_limits": ("DELETE FROM rate_limits WHERE window_start < now() - %s", KEEP_LIMITS),
+        "drafts": ("DELETE FROM drafts WHERE created_at < now() - %s", KEEP_DRAFT),
     }
     async with await psycopg.AsyncConnection.connect(url, prepare_threshold=None) as db:
-        return {table: (await db.execute(sql, (age,))).rowcount for table, (sql, age) in expired.items()}
+        counts = {table: (await db.execute(sql, (age,))).rowcount for table, (sql, age) in expired.items()}
+        for table in CHECKPOINTS:  # of the drafts just deleted, and any a cut-off step left behind
+            orphans = f"DELETE FROM {table} c WHERE NOT EXISTS (SELECT 1 FROM drafts d WHERE d.id = c.thread_id)"
+            await db.execute(orphans.encode())
+        return counts
 
 
 def main(argv: list[str] | None = None) -> int:

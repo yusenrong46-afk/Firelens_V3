@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import re
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -31,6 +32,8 @@ KEPT_VERSIONS = 50
 _ID = re.compile(r"[A-Za-z0-9_-]{16}")
 STALE = "This board has changed since you opened it. Load it again, then make your change."
 Role = Literal["edit", "view"]
+# Runs first in a write's transaction. If it raises, nothing is saved.
+First = Callable[[AsyncConnection], Awaitable[None]]
 
 
 class NotFound(LookupError):
@@ -61,11 +64,13 @@ class Boards:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self.pool = pool
 
-    async def create(self, board: Board) -> tuple[str, str, int]:
+    async def create(self, board: Board, first: First | None = None) -> tuple[str, str, int]:
         """Save a new board. Returns its id, its edit token (never seen again) and version."""
         board_id, token = secrets.token_urlsafe(12), secrets.token_urlsafe(32)
         spec = _spec(board)
         async with transaction(self.pool) as db:
+            if first:
+                await first(db)
             await db.execute(
                 "INSERT INTO boards (id, edit_hash, version, spec) VALUES (%s, %s, 1, %s)",
                 (board_id, hashed(token), spec),
@@ -104,9 +109,13 @@ class Boards:
                 (board_id,),
             )
 
-    async def apply_ops(self, board_id: str, version: int, ops: list[Op], now: datetime) -> Stored:
+    async def apply_ops(
+        self, board_id: str, version: int, ops: list[Op], now: datetime, first: First | None = None
+    ) -> Stored:
         """All the operations or none, on exactly `version`. The caller has checked the token."""
         async with transaction(self.pool) as db:
+            if first:
+                await first(db)
             board = await _at(db, board_id, version)
             return await _save(db, board_id, version, apply(board, ops, now), before=version)
 

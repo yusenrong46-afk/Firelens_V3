@@ -48,6 +48,11 @@ class Settings:
     call_seconds: float = 25.0
     max_output_tokens: int = 2000
 
+    # Building a board (builder.py): the first two are per draft, the last per step of one
+    build_usd: float = 0.25
+    max_build_calls: int = 4
+    build_seconds: float = 90.0
+
     # Shared limits
     daily_usd_cap: float = field(
         default_factory=lambda: float(os.environ.get("FIRELENS_DAILY_USD_CAP", "2.00"))

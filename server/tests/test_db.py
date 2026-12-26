@@ -16,6 +16,7 @@ from firelens.db import Busy, MemoryStore, PostgresStore, Store, Unavailable, ha
 from pg import database, empty_database, query, unreachable  # noqa: F401
 
 FIRST = "001_boards_and_shared_state.sql"
+FILES = [FIRST, "002_drafts.sql"]
 
 
 def on_postgres[T](url: str, body: Callable[[Store], Awaitable[T]]) -> T:
@@ -39,17 +40,18 @@ def on_store(request: pytest.FixtureRequest) -> Callable:
 
 
 def test_migrations_apply_once(empty_database) -> None:
-    assert asyncio.run(db.migrate(empty_database)) == [FIRST]
+    assert asyncio.run(db.migrate(empty_database)) == FILES
     assert asyncio.run(db.migrate(empty_database)) == []
-    assert query(empty_database, "SELECT name FROM migrations") == [(FIRST,)]
+    assert query(empty_database, "SELECT name FROM migrations ORDER BY 1") == [(f,) for f in FILES]
     assert query(empty_database, "SELECT count(*) FROM boards") == [(0,)]
+    assert query(empty_database, "SELECT count(*) FROM checkpoints") == [(0,)]  # LangGraph's own
 
 
 def test_migrations_apply_once_when_run_together(empty_database) -> None:
     async def together() -> list[list[str]]:
         return await asyncio.gather(*(db.migrate(empty_database) for _ in range(4)))
 
-    assert sorted(asyncio.run(together())) == [[], [], [], [FIRST]]
+    assert sorted(asyncio.run(together())) == [[], [], [], FILES]
 
 
 def test_the_commands_from_two_processes(empty_database) -> None:
@@ -62,7 +64,8 @@ def test_the_commands_from_two_processes(empty_database) -> None:
 
     both = [command("migrate"), command("migrate")]
     said = sorted(p.communicate(timeout=30)[0].strip() for p in both)
-    assert said == [f"applied: {FIRST}", "applied: nothing new"] and [p.returncode for p in both] == [0, 0]
+    assert said == [f"applied: {', '.join(FILES)}", "applied: nothing new"]
+    assert [p.returncode for p in both] == [0, 0]
     tidy = command("cleanup")
     assert "0 boards" in tidy.communicate(timeout=30)[0] and tidy.returncode == 0
 
@@ -87,7 +90,7 @@ def test_cleanup_deletes_only_what_has_expired(database) -> None:
                     " ('new', 'h', 1, '{}', now() - interval '179 days')")
     query(database, "INSERT INTO board_versions (board_id, version, spec) VALUES ('old', 1, '{}'), ('new', 1, '{}')")
     query(database, "INSERT INTO rate_limits VALUES ('old', now() - interval '2 days', 1), ('new', now(), 1)")
-    assert asyncio.run(db.cleanup(database)) == {"conversations": 1, "boards": 1, "rate_limits": 1}
+    assert asyncio.run(db.cleanup(database)) == {"conversations": 1, "boards": 1, "rate_limits": 1, "drafts": 0}
     assert query(database, "SELECT id_hash FROM conversations ORDER BY 1") == [("answering",), ("new",)]
     assert query(database, "SELECT board_id FROM board_versions") == [("new",)]
     assert query(database, "SELECT key_hash FROM rate_limits") == [("new",)]

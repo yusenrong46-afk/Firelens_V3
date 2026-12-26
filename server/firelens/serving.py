@@ -35,7 +35,7 @@ class Headers:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
                 headers["Referrer-Policy"] = "no-referrer"
-                if scope["path"].startswith("/api/boards"):
+                if scope["path"].startswith(("/api/boards", "/api/build")):  # both carry tokens
                     headers["Cache-Control"] = "no-store"
             await send(message)
 
