@@ -101,18 +101,20 @@ function Official({ s, data }: { s: Situation; data: MapData | null }) {
 function Records({ s, title }: { s: Situation; title: boolean }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { if (all) list.current?.querySelectorAll("a")[4]?.focus(); }, [all]); // the button that had focus is gone
+  useEffect(() => { if (all) list.current?.querySelector("a")?.focus(); }, [all]); // the button that had focus is gone
   const shown = covering(s);
   const rows = [
     ...s.evacuations.filter((e) => e !== shown).map((e) => ({ ...e, name: `Evacuation ${e.status}`, detail: e.issuer })),
     ...s.fires.map((f) => ({ ...f, detail: [f.status, f.size].filter(Boolean).join(", ") })),
   ];
   if (!rows.length) return null;
+  // Orders and alerts are never the rows left behind "Show all"; what is shown reads nearest first.
+  const listed = (all ? rows : rows.slice(0, 4)).sort((a, b) => a.km - b.km);
   return (
     <section aria-label={`Official records for ${s.place.label}`}>
       {title && <h3>{s.place.label}</h3>}
       <ul className="records" ref={list}>
-        {rows.slice(0, all ? undefined : 4).map((r) => (
+        {listed.map((r) => (
           <li key={r.ref}>
             <span><a href={r.url} {...OUT}>{r.name}</a><span className="soft">{r.detail}</span></span>
             <b>{r.km === 0 ? "covers this point" : `${r.km} km`}</b>

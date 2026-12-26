@@ -30,7 +30,7 @@
 .app .saved .changed { font-weight: 600; }
 
 /* One turn. */
-.app article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.app article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; scroll-margin-top: 28px; }
 .app article + article { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
 .app article:focus:not(:focus-visible) { outline: none; }
 .app .extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
@@ -58,8 +58,10 @@
 .app .progress li.done::before { background: var(--ink); }
 
 .app .checks { margin-top: -10px; }
+.app .checks li { padding: 0; }
+.app .checks label { padding: 11px 0; }
 .app .checks input:checked + span { color: var(--soft); text-decoration: line-through; }
-.app .checks a { display: flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 44px; margin: -10px 0; }
+.app .checks a { display: flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 46px; }
 .app .needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
 .app .route { font-size: 16px; color: var(--soft); }
 .app .route summary { padding: 11px 0; cursor: pointer; }
@@ -71,7 +73,7 @@
   .app > .top > div { display: contents; }
   .app > .top .name { grid-area: 1 / 1; font-size: 22px; line-height: 1.15; }
   .app > .top p { grid-area: 2 / 1; color: var(--soft); }
-  .app > .top p a { padding: 12px 6px; }
+  .app > .top p a { padding: 13px 8px; }
   .app > .top nav { grid-area: 1 / 2 / 3 / 3; align-self: center; }
   .app > .top nav a { color: var(--blue); text-decoration: underline; }
   .app > .top nav a[aria-current] { display: none; }
@@ -93,6 +95,7 @@
   .app .talk > * + *, .app article, .app .extras { gap: 12px; }
   .app .talk > * + * { margin-top: 12px; }
   .app article + article { margin-top: 20px; padding-top: 20px; }
+  .app article { scroll-margin-top: 14px; }
   .app .question { font-size: 17px; }
   .app .home .talk { padding-bottom: 16px; }
   .app .rest > div { padding: 16px; gap: 20px; }
@@ -100,5 +103,6 @@
   .app .askbar, .app .home .askbar { padding: 10px 16px 14px; border-top: 1px solid var(--line); }
   .app .home .askbar { position: sticky; bottom: 0; z-index: 3; }
   .app .askbar .prompt input, .app .askbar .prompt button { min-height: 48px; }
+  .app .askbar .prompt input { padding: 0 10px; }
   .app .askbar:not(.off) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
