@@ -305,7 +305,7 @@
   group: understand
   turns:
     - ask: Across BC, are there more evacuation alerts or more orders right now?
-      expect: {say: "more (\\w+ )?alerts?\\b", tools: [find_evacuations], not: "more orders"}
+      expect: {say: "more (\\W*\\w+\\W+){0,2}alerts?\\b|alerts?\\b[^.]{0,20}outnumber", tools: [find_evacuations], not: "more orders"}
       solve: [[find_evacuations, {}], "There are more alerts."]
 - id: growth-since-yesterday
   group: understand

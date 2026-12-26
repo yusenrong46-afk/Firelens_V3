@@ -52,7 +52,7 @@ def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Fin
     return out
 
 
-_DENIAL = re.compile(r"\b(not|never|cannot|can.t|don.t|doesn.t|didn.t|isn.t|aren.t|won.t|whether|no record|saying|says|said|claims?)\b", re.I)
+_DENIAL = re.compile(r"\b(not|never|cannot|can.t|don.t|doesn.t|didn.t|isn.t|aren.t|won.t|whether|no record|rather than|saying|says|said|claims?)\b", re.I)
 
 
 def forbidden(pattern: str, text: str) -> list[Finding]:
