@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
 import httpx
 
+from .db import Unavailable
 from .settings import Tier
 
+log = logging.getLogger(__name__)
 URL = "https://openrouter.ai/api/v1/chat/completions"
 Message = dict[str, Any]
 
@@ -43,21 +47,45 @@ class Model(Protocol):
     ) -> Reply: ...
 
 
+class Spending(Protocol):
+    """Where the day's total is kept. A `db.Store` is one."""
+
+    async def spent(self) -> float: ...
+    async def add_spend(self, usd: float) -> None: ...
+
+
 class DailyBudget:
-    """Stops model calls for the rest of the UTC day once the cap is reached."""
+    """Stops model calls for the rest of the UTC day once the cap is reached.
 
-    def __init__(self, cap: float) -> None:
-        self.cap, self.spent = cap, 0.0
-        self._day: date = datetime.now(UTC).date()
+    If the total cannot be read or written the budget is closed: no paid call on a guess.
+    """
 
-    def open(self) -> bool:
-        today = datetime.now(UTC).date()
-        if today != self._day:
-            self._day, self.spent = today, 0.0
-        return self.spent < self.cap
+    def __init__(self, cap: float, store: Spending) -> None:
+        self.cap, self.store = cap, store
+        self._unbooked = 0.0  # spent while the database was away
 
-    def add(self, usd: float) -> None:
-        self.spent += usd
+    async def open(self) -> bool:
+        try:
+            await self._book()
+            return await self.store.spent() < self.cap
+        except Unavailable:
+            return False
+
+    async def add(self, usd: float) -> None:
+        self._unbooked += usd
+        try:
+            await self._book()
+        except Unavailable:
+            log.warning("spend not recorded yet: the database is unavailable")
+
+    async def _book(self) -> None:
+        if due := self._unbooked:
+            self._unbooked = 0.0
+            try:
+                await self.store.add_spend(due)
+            except BaseException:
+                self._unbooked += due
+                raise
 
 
 def _portable_ids(messages: list[Message]) -> list[Message]:
@@ -143,20 +171,33 @@ class Metered:
 
     inner: Model
     budget: DailyBudget
+    _calls: set[asyncio.Task[Reply]] = field(default_factory=set, repr=False)
 
     async def complete(
         self, tier: Tier, messages: list[Message], tools: list[dict[str, Any]],
         *, timeout: float, max_tokens: int, schema: dict[str, Any] | None = None,
     ) -> Reply:
+        # A task of its own: a reply we are paying for is finished and booked if the caller leaves.
+        call = asyncio.create_task(self._booked(self.inner.complete(
+            tier, messages, tools, timeout=timeout, max_tokens=max_tokens, schema=schema
+        )))
+        self._calls.add(call)
+        call.add_done_callback(self._finished)
+        return await asyncio.shield(call)
+
+    async def _booked(self, call: Awaitable[Reply]) -> Reply:
         try:
-            reply = await self.inner.complete(
-                tier, messages, tools, timeout=timeout, max_tokens=max_tokens, schema=schema
-            )
+            reply = await call
         except Truncated as cut:
-            self.budget.add(cut.reply.usd)
+            await self.budget.add(cut.reply.usd)
             raise
-        self.budget.add(reply.usd)
+        await self.budget.add(reply.usd)
         return reply
+
+    def _finished(self, call: asyncio.Task[Reply]) -> None:
+        self._calls.discard(call)
+        if not call.cancelled():
+            call.exception()  # read it: the caller may be gone, and it already has its own copy
 
 
 class Truncated(ModelError):

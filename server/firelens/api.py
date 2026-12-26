@@ -1,11 +1,10 @@
-"""HTTP. The map and place checks work with no model configured."""
+"""HTTP. The map and place checks work with no model configured, and with no database."""
 
 from __future__ import annotations
 
 import json
-import time
-from collections import defaultdict, deque
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -18,17 +17,22 @@ from pydantic import BaseModel, ConfigDict, Field
 from shapely.geometry import mapping
 
 from . import advice
-from .agent import Session, run_turn
+from .agent import run_turn
+from .boards import Boards
+from .boards_api import boards_router
+from .db import Busy, MemoryStore, PostgresStore, Store, Unavailable, hashed, make_pool
 from .domain import Layer, Place, Snapshot
 from .feeds import DrillSource, LiveSource, SnapshotStore
 from .llm import DailyBudget, Metered, Model, OpenRouter
 from .places import PlaceNotFound, Places
+from .serving import Headers, TurnStream, client_address, packed, unpacked
 from .settings import Settings
 from .situation import Situation, assess
 from .tools import situation_json
 
+log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
-SESSION_SECONDS, MAX_SESSIONS = 3600, 500
+NEW_BOARDS_PER_HOUR = 10  # per address; questions per minute are in settings
 
 
 class Body(BaseModel):
@@ -87,39 +91,40 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     places = Places(client if settings.source == "live" else None)
     if model is None and settings.ai_enabled and settings.api_key:
         model = OpenRouter(client, settings.api_key)
-    budget = DailyBudget(settings.daily_usd_cap)
+    pool = make_pool(settings.database_url) if settings.database_url else None
+    local = MemoryStore()  # all there is without a database, and the rate limit while it is down
+    state: Store = PostgresStore(pool) if pool else local
+    budget = DailyBudget(settings.daily_usd_cap, state)
     if model is not None:
         model = Metered(model, budget)
-    sessions: dict[str, Session] = {}
-    asks: defaultdict[str, deque[float]] = defaultdict(deque)
+    limits: dict[str, tuple[int, int, Any]] = {  # most, seconds, what to say
+        "ask": (settings.asks_per_minute, 60, "Too many questions in a minute. The map still works."),
+        "create": (NEW_BOARDS_PER_HOUR, 3600, {"message": "Too many new boards. Try again in an hour."}),
+    }
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if pool:
+            await pool.open()  # does not wait: a database that is down must not stop the map
         yield
+        if pool:
+            await pool.close()
         await client.aclose()
 
     app = FastAPI(title="FireLens", version="3.0.0a1", lifespan=lifespan)
+    app.add_middleware(Headers)
 
-    def session(key: str) -> Session:
-        now = time.monotonic()
-        for old in [k for k, v in sessions.items() if now - v.used > SESSION_SECONDS]:
-            del sessions[old]
-        if key not in sessions and len(sessions) >= MAX_SESSIONS:
-            del sessions[min(sessions, key=lambda k: sessions[k].used)]
-        found = sessions.setdefault(key, Session())
-        found.used = now
-        return found
-
-    def throttle(who: str) -> None:
-        now = time.monotonic()
-        for old in [k for k, v in asks.items() if now - v[-1] > 60]:
-            del asks[old]
-        recent = asks[who]
-        while recent and now - recent[0] > 60:
-            recent.popleft()
-        if len(recent) >= settings.asks_per_minute:
-            raise HTTPException(429, "Too many questions in a minute. The map still works.")
-        recent.append(now)
+    async def admit(request: Request, kind: str) -> bool:
+        """Count this request. False: the database is down, so only this server counted it."""
+        most, seconds, refusal = limits[kind]
+        key = hashed(f"{kind}:{client_address(request)}")
+        try:
+            within, shared = await state.hit(key, most, seconds), True
+        except Unavailable:
+            within, shared = await local.hit(key, most, seconds), False
+        if not within:
+            raise HTTPException(429, refusal)
+        return shared
 
     async def locate(where: Where) -> Situation:
         if where.point:
@@ -142,7 +147,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     async def health() -> dict[str, Any]:
         return {
             "source": settings.source,
-            "ai": model is not None and budget.open(),
+            "ai": model is not None and await budget.open(),
             "policy": settings.policy,
             "models": {k: t.model for k, t in settings.tiers.items()},
         }
@@ -165,27 +170,41 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
 
     @app.post("/api/ask")
     async def ask(body: Ask, request: Request) -> StreamingResponse:
-        throttle(request.client.host if request.client else "unknown")
-        current = session(body.session)
-        if current.lock.locked():
-            raise HTTPException(409, "Still answering your last question.")
+        shared = await admit(request, "ask")
+        claim = None
+        if shared:
+            try:
+                claim = await state.claim(hashed(body.session))  # one turn at a time
+            except Busy:
+                raise HTTPException(409, "Still answering your last question.") from None
+            except Unavailable:
+                shared = False
+        current = unpacked(claim.state if claim else None)
         named = {p.label.strip().lower(): Place(**p.model_dump()) for p in body.saved}
         if body.pin:
             named["pin"] = Place(**{**body.pin.model_dump(), "label": "your pin"})
 
-        async def stream() -> AsyncIterator[str]:
-            async with current.lock:
-                snapshot = await store.get()
-                active = model if budget.open() else None
-                turn = run_turn(body.question, current, snapshot, places, named, active, settings)
-                async for event in turn:
-                    yield f"data: {json.dumps(event)}\n\n"
+        async def stream() -> AsyncGenerator[str, None]:
+            snapshot = await store.get()
+            # With the database down the spend is unknown: answer from records, pay nothing.
+            active = model if model and shared and await budget.open() else None
+            turn = run_turn(body.question, current, snapshot, places, named, active, settings)
+            async for event in turn:
+                yield f"data: {json.dumps(event)}\n\n"
 
-        return StreamingResponse(
-            stream(), media_type="text/event-stream",
+        async def save() -> None:
+            if claim:
+                try:
+                    await state.release(claim, packed(current))
+                except Unavailable:
+                    log.warning("conversation not saved; it frees itself shortly")
+
+        return TurnStream(
+            stream(), save, media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
+    app.include_router(boards_router(Boards(pool) if pool else None, store, places, admit))
     if WEB.is_dir():
         app.mount("/", StaticFiles(directory=WEB, html=True))
     return app
