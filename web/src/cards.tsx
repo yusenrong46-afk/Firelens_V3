@@ -192,7 +192,7 @@ function Message({ text }: { text: string }) {
     } catch (e) { if ((e as Error).name !== "AbortError") setCopied("Select the text to copy it"); }
   };
   return <>
-    <textarea aria-label="Message text" rows={7} value={value} onChange={(e) => { setValue(e.target.value); setCopied(""); }} />
+    <textarea aria-label="Message text" rows={9} value={value} onChange={(e) => { setValue(e.target.value); setCopied(""); }} />
     <div className="row"><button className="primary" onClick={send}>{"share" in navigator ? "Share" : "Copy"}</button><span role="status">{copied}</span></div>
   </>;
 }
@@ -316,7 +316,7 @@ export function TurnView({ turn: t, data, phone, followUps, savedLabels, onSave,
   const working = !t.answer && !t.error && (t.question !== null || !first);
   // A place inside an order or alert, with every layer loaded, keeps its notes under the actions.
   const notesLast = inside(first) && whole(data);
-  const notes = (s: Situation) => s.notices.map((n) => <p className="soft" key={n}>{n}</p>);
+  const notes = [...new Set(t.places.flatMap((s) => s.notices))].map((n) => <p className="soft" key={n}>{n}</p>);
   const planned = t.ui.some((u) => u.type === "plan") ? (phone && !seen ? "hidden" : "shown") : "none";
   return (
     <article ref={ref} tabIndex={-1}>
@@ -327,12 +327,8 @@ export function TurnView({ turn: t, data, phone, followUps, savedLabels, onSave,
         <p className="soft">The {first!.level === "inside_order" ? "order" : "alert"} above comes straight from official records. You do not need to wait for the rest.</p>
       )}
       {t.answer && <div className="answer"><Prose text={t.answer.text} /></div>}
-      {t.places.map((s) => (
-        <Fragment key={s.place.label}>
-          {!working && <Records s={s} title={t.places.length > 1} />}
-          {!notesLast && notes(s)}
-        </Fragment>
-      ))}
+      {!working && t.places.map((s) => <Records key={s.place.label} s={s} title={t.places.length > 1} />)}
+      {!notesLast && notes}
       <div className="extras" ref={extras}>
         {t.ui.map((u, k) => (
           <Extra key={k} ui={u} about={first?.place.label} hidden={u.type === "plan" && planned === "hidden"} onSave={onSave} savedLabels={savedLabels} />
@@ -343,7 +339,7 @@ export function TurnView({ turn: t, data, phone, followUps, savedLabels, onSave,
           onSeePlan={() => { reveal.current = "plan"; setSeen(true); }} onSave={onSave} onShow={onShow}
           onResult={(ui) => { reveal.current = ui.type; if (ui.type === "plan") setSeen(true); onResult(ui); }} />
       )}
-      {notesLast && !working && t.places.map((s) => <Fragment key={s.place.label}>{notes(s)}</Fragment>)}
+      {notesLast && !working && notes}
       {t.answer && <Route answer={t.answer} />}
       {t.error && <p className="error" role="alert">{t.error}</p>}
       {followUps && !!t.answer?.follow_ups.length && (

@@ -197,8 +197,8 @@ export function App() {
   const panel = <main className={home ? "panel home" : "panel"} key="panel">{phone ? [talk, rest, bar] : [talk, bar, rest]}</main>;
   const map = (
     <div className={!phone ? "mapbox" : big ? "mapbox big" : "mapbox strip"} key="map">
-      <FireMap data={data} focus={focus} pin={pin} saved={places} onPin={dropPin} onAsk={submit} />
       {phone && <button className="resize" aria-expanded={big} onClick={() => setBig(!big)}><span>{big ? "Smaller map" : "Larger map"}</span></button>}
+      <FireMap data={data} focus={focus} pin={pin} saved={places} onPin={dropPin} onAsk={submit} />
     </div>
   );
 
