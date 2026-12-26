@@ -47,6 +47,15 @@ def test_map_and_place_checks_need_no_model() -> None:
     assert body["level"] == "inside_alert" and "DRILL" in body["message"]
 
 
+def test_board_addresses_open_the_page(tmp_path, monkeypatch) -> None:
+    (tmp_path / "index.html").write_text("<title>FireLens</title>")
+    monkeypatch.setattr("firelens.api.WEB", tmp_path)
+    c = client()
+    for path in ("/", "/boards", "/b/AbC_123-xyz"):
+        assert c.get(path).text == "<title>FireLens</title>"
+    assert c.get("/api/nothing").status_code == 404 and c.get("/b/a/b").status_code == 404
+
+
 def test_bad_places() -> None:
     c = client()
     assert c.post("/api/situation", json={"place": "Atlantis"}).status_code == 404

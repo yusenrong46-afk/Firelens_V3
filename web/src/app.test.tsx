@@ -12,6 +12,7 @@ vi.mock("./Map", () => ({
 const fire = { ref: "fire:1", name: "Ridge", status: "Being Held", km: 9, size: "10 ha", issuer: null, url: "https://x.ca" };
 const base: Situation = {
   place: { label: "Kelowna", lat: 49.9, lon: -119.5, exact: false }, level: "fire_nearby", headline: "There are wildfire records near Kelowna.",
+  status: "Fire nearby", act: "", nearest: "Ridge, 9.0 km",
   notices: ["Official records can lag."], radius_km: 50, as_of: "2026-08-14T17:00:00Z", fires: [fire], evacuations: [],
 };
 const order: Situation = { ...base, level: "inside_order", headline: "An order means leave now." };
@@ -76,7 +77,7 @@ test("a drill and a missing layer are always labelled", async () => {
 
 test("saving needs the user, and a return visit shows the change", async () => {
   render(<App />);
-  await screen.findByText(/invented/);
+  await screen.findByText(/fires are invented/);
   fireEvent.click(screen.getByText("drop pin"));
   vi.stubGlobal("prompt", () => "Home");
   place = { ...base, place: { ...base.place, label: "your pin" } };

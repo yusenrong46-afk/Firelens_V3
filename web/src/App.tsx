@@ -3,6 +3,8 @@ import {
   ApiError, ask, checkPlace, getHealth, getMap, type Answer, type Health, type MapData, type Place, type Situation, type Ui,
 } from "./api";
 import { Actions, Extra, Route, Status } from "./cards";
+import { Drill } from "./ui";
+import "./styles.css";
 import { FireMap, type Focus } from "./Map";
 import { changes, loadSaved, storeSaved, type Saved } from "./saved";
 
@@ -135,7 +137,7 @@ export function App() {
 
   return (
     <div className="app">
-      {drill && <p className="drill">Drill: these fires are invented. This is not wildfire information.</p>}
+      <Drill source={data?.source} />
       <main className="panel">
         <header>
           <h1>FireLens</h1>

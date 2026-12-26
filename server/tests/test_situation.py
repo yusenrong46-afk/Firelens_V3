@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 import random
+from dataclasses import replace
 
 import pytest
 from conftest import load
 from firelens import advice
-from firelens.domain import Layer, Place
+from firelens.domain import Layer, LayerState, Place
 from firelens.places import Places
 from firelens.situation import Level, assess, ruler
 from shapely.geometry import Point
@@ -69,6 +70,19 @@ def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
         s = assess(down, place)
         assert s.level is Level.UNKNOWN
         assert any("Missing records do not mean" in n for n in advice.notices(s))
+
+
+def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None:
+    place = KNOWN["peachland"]
+    assert advice.brief(assess(drill, place)) == {
+        "status": "Evacuation order", "act": "Leave now.", "nearest": "Drill Ridge, 6.6 km"}
+    quiet = KNOWN["tofino"]
+    assert advice.brief(assess(drill, quiet))["nearest"] == "No fire found within 50 km"
+    for layer, field in ((Layer.EVACUATIONS, "status"), (Layer.FIRES, "nearest")):
+        layers = {**drill.layers, layer: replace(drill.layers[layer], state=LayerState.UNAVAILABLE, records=())}
+        said = advice.brief(assess(replace(drill, layers=layers), quiet))
+        assert said["act"] == "Check EmergencyInfoBC."
+        assert " found" not in said["status"] and ("found" not in said[field]), said
 
 
 def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:

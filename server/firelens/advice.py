@@ -59,6 +59,27 @@ def headline(s: Situation) -> str:
     }[s.level]
 
 
+def brief(s: Situation) -> dict[str, str]:
+    """The headline in a few words, for a list of many places: the status, what it means, the nearest fire."""
+    evacuations, fires = (s.snapshot.layers[x].state for x in (Layer.EVACUATIONS, Layer.FIRES))
+    unknown = "Order or alert unknown" if evacuations is LayerState.UNAVAILABLE else "Fire records unavailable"
+    status, act = {
+        Level.ORDER: ("Evacuation order", "Leave now."),
+        Level.ALERT: ("Evacuation alert", "Be ready to leave on short notice."),
+        Level.UNKNOWN: (unknown, "Check EmergencyInfoBC."),
+        Level.EVAC_NEARBY: ("Evacuation area nearby", ""),
+        Level.FIRE_NEARBY: ("Fire nearby", ""),
+        Level.NOTHING_FOUND: ("No order or alert found", ""),
+    }[s.level]
+    if s.fires:
+        nearest = f"{s.fires[0].record.name}, {km(s.fires[0].km)}"
+    elif fires is LayerState.UNAVAILABLE:
+        nearest = "Fires could not be checked"
+    else:
+        nearest = f"No fire found within {s.radius_km:.0f} km"
+    return {"status": status, "act": act, "nearest": nearest}
+
+
 def notices(s: Situation) -> list[str]:
     """What the reader must know about the limits of this answer."""
     out: list[str] = []
