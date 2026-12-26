@@ -42,15 +42,22 @@ def hectares(value: float | None) -> str:
     return f"{value:,.1f} ha" if value < 100 else f"{value:,.0f} ha"
 
 
+def covering(s: Situation) -> str:
+    """Whose order or alert covers the place. Empty when none does."""
+    if s.level not in (Level.ORDER, Level.ALERT):
+        return ""
+    at = s.place.label if s.place.exact else f"the centre of {s.place.label}"
+    status = "Order" if s.level is Level.ORDER else "Alert"
+    who = " and ".join(sorted({n.record.issuer or "the local authority" for n in s.inside if n.record.status == status}))
+    return f"An evacuation {status.lower()} from {who} covers {at}."
+
+
 def headline(s: Situation) -> str:
     at = s.place.label if s.place.exact else f"the centre of {s.place.label}"
-    if s.level in (Level.ORDER, Level.ALERT):
-        status = "Order" if s.level is Level.ORDER else "Alert"
-        issuers = sorted({n.record.issuer or "the local authority" for n in s.inside if n.record.status == status})
-        who = " and ".join(issuers)
-        if s.level is Level.ORDER:
-            return f"An evacuation order from {who} covers {at}. An order means leave now."
-        return f"An evacuation alert from {who} covers {at}. An alert means be ready to leave on short notice."
+    if s.level is Level.ORDER:
+        return f"{covering(s)} An order means leave now."
+    if s.level is Level.ALERT:
+        return f"{covering(s)} An alert means be ready to leave on short notice."
     return {
         Level.UNKNOWN: f"FireLens cannot check official records for {at} right now. Check EmergencyInfoBC directly.",
         Level.EVAC_NEARBY: f"There is a wildfire evacuation order or alert near {at}, but the mapped area does not include that point.",
@@ -60,7 +67,7 @@ def headline(s: Situation) -> str:
 
 
 def brief(s: Situation) -> dict[str, str]:
-    """The headline in a few words, for a list of many places: the status, what it means, the nearest fire."""
+    """The headline in parts: the status, what it means, whose area it is, the nearest fire."""
     evacuations, fires = (s.snapshot.layers[x].state for x in (Layer.EVACUATIONS, Layer.FIRES))
     unknown = "Order or alert unknown" if evacuations is LayerState.UNAVAILABLE else "Fire records unavailable"
     status, act = {
@@ -77,7 +84,7 @@ def brief(s: Situation) -> dict[str, str]:
         nearest = "Fires could not be checked"
     else:
         nearest = f"No fire found within {s.radius_km:.0f} km"
-    return {"status": status, "act": act, "nearest": nearest}
+    return {"status": status, "act": act, "covering": covering(s), "nearest": nearest}
 
 
 def notices(s: Situation) -> list[str]:

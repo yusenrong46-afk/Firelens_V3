@@ -8,7 +8,7 @@ export type Near = {
 };
 export type Situation = {
   place: Place; level: Level; headline: string; notices: string[]; radius_km: number; as_of: string; as_of_text: string;
-  status: string; act: string; nearest: string; // the headline in a few words, for lists
+  status: string; act: string; covering: string; nearest: string; // the headline in parts; `covering` is empty outside an order or alert
   fires: Near[]; evacuations: Near[];
 };
 export type Step = { id: string; text: string; when: "now" | "next" | "prepare"; link: string };

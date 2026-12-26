@@ -75,7 +75,8 @@ def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
 def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None:
     place = KNOWN["peachland"]
     assert advice.brief(assess(drill, place)) == {
-        "status": "Evacuation order", "act": "Leave now.", "nearest": "Drill Ridge, 6.6 km"}
+        "status": "Evacuation order", "act": "Leave now.",
+        "covering": "An evacuation order from Drill Regional District covers the centre of Peachland.", "nearest": "Drill Ridge, 6.6 km"}
     quiet = KNOWN["tofino"]
     assert advice.brief(assess(drill, quiet))["nearest"] == "No fire found within 50 km"
     for layer, field in ((Layer.EVACUATIONS, "status"), (Layer.FIRES, "nearest")):

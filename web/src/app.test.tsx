@@ -12,7 +12,7 @@ vi.mock("./Map", () => ({
 const fire = { ref: "fire:1", name: "Ridge", status: "Being Held", km: 9, size: "10 ha", issuer: null, url: "https://x.ca" };
 const base: Situation = {
   place: { label: "Kelowna", lat: 49.9, lon: -119.5, exact: false }, level: "fire_nearby", headline: "There are wildfire records near Kelowna.",
-  status: "Fire nearby", act: "", nearest: "Ridge, 9.0 km",
+  status: "Fire nearby", act: "", covering: "", nearest: "Ridge, 9.0 km",
   notices: ["Official records can lag."], radius_km: 50, as_of: "2026-08-14T17:00:00Z", as_of_text: "Aug 14, 2026, 10:00 B.C. time", fires: [fire], evacuations: [],
 };
 const order: Situation = { ...base, level: "inside_order", headline: "An order means leave now." };
