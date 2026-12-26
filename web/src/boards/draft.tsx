@@ -1,6 +1,6 @@
 /** A board before it is saved: the assistant's draft, or one being typed in building by building. */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   answerBuild, approveBuild, checkPlace, createBoard, getMap,
   ApiError, type MapData, type Op, type Preview, type Situation, type Spot,
@@ -179,6 +179,9 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
   const [next, setNext] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const form = useRef<HTMLElement>(null);
+  const toName = () => form.current?.querySelector("input")?.focus();
+  useEffect(() => { if (next) toName(); }, [next]); // the empty form that follows takes the focus
 
   const add = async (v: Record<string, string>, spot?: Spot) => {
     const name = v.name!.trim(), address = v.address!.trim();
@@ -233,11 +236,11 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
       {sites.length > 0 && (
         <section>
           <h2>{count(sites.length, "building", "buildings")}</h2>
-          <DraftTable rows={sites} onRemove={(id) => setSites((all) => all.filter((s) => s.id !== id))} />
+          <DraftTable rows={sites} onRemove={(id) => { toName(); setSites((all) => all.filter((s) => s.id !== id)); }} />
           {approximate(sites.map((s) => s.spot))}
         </section>
       )}
-      <section>
+      <section ref={form}>
         <h2>{sites.length ? "Add another building" : "Add a building"}</h2>
         <Form key={next} go="Add building" onSave={add} fields={[
           { key: "name", label: "Building name", required: true, max: 80 },

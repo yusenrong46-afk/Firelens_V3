@@ -219,6 +219,7 @@ test("without the assistant, buildings are added one by one and saved only at th
   click("Add building");
   fireEvent.click(await screen.findByRole("button", { name: candidates[0]!.label }));
   await screen.findByRole("heading", { name: "1 building" });
+  expect(document.activeElement).toBe(screen.getByLabelText("Building name")); // ready for the next one
   expect(sent("POST /api/boards")).toHaveLength(0);
   click("Save board");
   await waitFor(() => expect(sent("POST /api/boards")[0]?.body).toEqual({ title: "My buildings", ops: [
