@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, expect, test, vi } from "vitest";
 import type { FeatureProps, MapData } from "./api";
 import { FireMap, type Site } from "./Map";
-import { ICONS, recordData } from "./mapStyle";
+import { fonts, ICONS, recordData } from "./mapStyle";
 
 /** Enough of MapLibre to see what the component asks of it; the real one needs WebGL. */
 // A hit is a record's ref on its drawn shape, or ["ref", "ev-at"] on the sign that stands for an area.
@@ -66,7 +66,7 @@ vi.mock("maplibre-gl", () => {
     getElement() { return this.element; }
     remove() { this.element.remove(); this.closed(); }
   }
-  return { Map, Marker, Popup, ScaleControl: class {}, setWorkerUrl: vi.fn() };
+  return { Map, Marker, Popup, ScaleControl: class {}, setWorkerUrl: vi.fn(), addProtocol: vi.fn() };
 });
 
 afterEach(() => {
@@ -134,6 +134,18 @@ test("a background that fails leaves the records drawn and says so", async () =>
   expect(map.sources.ev.data.features).toHaveLength(2);
   map.emit("sourcedata", { sourceId: "osm", tile: { state: "loaded" } }); // a tile after all
   expect(screen.queryByText(/Background map unavailable/)).toBeNull();
+});
+
+test("a font that does not answer is given up on, and nothing says where it was asked from", async () => {
+  const get = vi.fn(async (_: string, init: RequestInit) => new Response(new Uint8Array([1, 2]), { status: init ? 200 : 500 }));
+  vi.stubGlobal("fetch", get);
+  const limit = vi.spyOn(AbortSignal, "timeout");
+  expect((await fonts({ url: "fonts://tiles.openfreemap.org/fonts/a/0-255.pbf" })).data.byteLength).toBe(2);
+  expect(get).toHaveBeenCalledWith("https://tiles.openfreemap.org/fonts/a/0-255.pbf", expect.objectContaining({ referrerPolicy: "no-referrer" }));
+  expect(limit).toHaveBeenCalledWith(5000);
+  get.mockResolvedValueOnce(new Response("", { status: 503 }));
+  await expect(fonts({ url: "fonts://tiles.openfreemap.org/x" })).rejects.toThrow("no font");
+  limit.mockRestore();
 });
 
 test("records that cannot be drawn are listed instead", async () => {

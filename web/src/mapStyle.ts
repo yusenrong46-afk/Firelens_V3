@@ -15,7 +15,7 @@ import type { MapData } from "./api";
 import bc from "./bc.json";
 
 const VECTOR = "https://tiles.openfreemap.org/planet";
-const FONTS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const FONTS = "fonts://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 /** Height data. 3D asks for its own copy, only when 3D is asked for. */
 export const TERRAIN: SourceSpecification = {
   type: "raster-dem", tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
@@ -40,6 +40,16 @@ export const ICONS = {
   hatch: svg(16, `<path d="M-2 6 6-2M-2 14 14-2M2 18 18 2M10 18 18 10" stroke="#7a4b00" stroke-width="2.4" opacity=".6"/>`),
   burn: svg(12, `<circle cx="3" cy="3" r="1.3" fill="#7a2400"/><circle cx="9" cy="9" r="1.3" fill="#7a2400"/>`),
 };
+
+/**
+ * Fetches the letters for street names. MapLibre holds back a street tile until it has them, so a font host
+ * that never answers would hide the streets too: give up after a while, and the device's own font is used.
+ */
+export async function fonts({ url }: { url: string }): Promise<{ data: ArrayBuffer }> {
+  const response = await fetch(url.replace("fonts:", "https:"), { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error("no font");
+  return { data: await response.arrayBuffer() };
+}
 
 /** An icon as pixels, at twice its size. MapLibre asks for each the first time a record needs it. */
 export async function rasterise(id: string): Promise<ImageData | null> {

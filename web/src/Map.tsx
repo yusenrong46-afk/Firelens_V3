@@ -5,7 +5,7 @@
 import type * as MapLibre from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import type { FeatureProps, MapData, Place } from "./api";
-import { addBackground, CLICKABLE, firstStyle, ICONS, rasterise, recordData, TERRAIN } from "./mapStyle";
+import { addBackground, CLICKABLE, firstStyle, fonts, ICONS, rasterise, recordData, TERRAIN } from "./mapStyle";
 
 export type Focus = { refs: string[]; at?: Place; km?: number; n: number };
 export type Site = { id: string; n: number; name: string; lat: number; lon: number; level: string };
@@ -270,6 +270,7 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
         ]);
         if (gone) return;
         ml.setWorkerUrl(worker.default);
+        ml.addProtocol("fonts", fonts);
         const { data, sites } = latest.current;
         const map = new ml.Map({
           container: box.current!,
