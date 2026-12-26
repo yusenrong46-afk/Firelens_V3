@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import secrets
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -254,7 +255,7 @@ async def _check(state: State) -> Command[Literal["__end__"]]:
     board = apply(base, located(state, base), datetime.now(UTC))
     if board == base:
         return _fail(f"{NOTHING} {state['note']}".strip())
-    shown = {"type": "preview", "board": board.model_dump(mode="json"),
+    shown = {"type": "preview", "id": secrets.token_hex(8), "board": board.model_dump(mode="json"),
              "changes": changes(base, board, new=state["version"] is None),
              **_kept(state, state["spots"])}
     return Command(goto="__end__", update={"shown": shown})

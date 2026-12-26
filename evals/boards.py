@@ -6,7 +6,9 @@ different edits can reach the same right board.
 
 from __future__ import annotations
 
+import json
 import re
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -14,7 +16,10 @@ from typing import Any
 import yaml
 from firelens.board import Board, Op, apply, blank
 from firelens.boards import locate
+from firelens.builder import draft
+from firelens.llm import Model, Reply, ToolCall
 from firelens.places import Places
+from firelens.settings import Settings
 from pydantic import TypeAdapter
 
 from .grade import Finding
@@ -42,6 +47,35 @@ def solution(case: dict[str, Any], start: Board | None) -> tuple[list[dict[str, 
         if "task" in o and start:
             o["task"] = next(t.id for t in start.tasks if o["task"] in t.text)
     return ops, next((o["note"] for o in case["solve"] if "note" in o), "")
+
+
+class Worked:
+    """Answers every request with one proposal: a case's worked solution."""
+
+    def __init__(self, ops: list[dict[str, Any]], note: str) -> None:
+        self.reply = Reply(tool_calls=(ToolCall("w", "propose", json.dumps({"ops": ops, "note": note})),))
+
+    async def complete(self, *_: Any, **__: Any) -> Reply:
+        return self.reply
+
+
+async def play(case: dict[str, Any], model: Model | None, settings: Settings) -> dict[str, Any]:
+    """One request, its answers to any questions, and the board they would be asked to approve. No model: the worked solution."""
+    start = await starting(case.get("start"))
+    started = time.perf_counter()
+    r = await draft(case["ask"], start, model or Worked(*solution(case, start)), Places(None), settings, case.get("answers"))
+    if r.board is None:
+        findings = [Finding(r.type, r.message or f"still asking about {[q['name'] for q in r.questions]}")]
+    else:
+        findings = grade_board(case["expect"], start, r.board, r.note, r.asked)
+    return {
+        "id": case["id"], "split": case.get("split", "dev"), "ask": case["ask"], "type": r.type, "calls": r.calls,
+        "passed": all(f.review for f in findings), "critical": any(f.critical for f in findings),
+        "review": any(f.review for f in findings), "findings": [vars(f) for f in findings],
+        "usd": r.usd, "seconds": round(time.perf_counter() - started, 2),
+        "changes": r.changes, "note": r.note, "message": r.message, "asked": list(r.asked),
+        "board": r.board and r.board.model_dump(mode="json"),
+    }
 
 
 def grade_board(

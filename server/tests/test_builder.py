@@ -24,7 +24,7 @@ from firelens.settings import Settings
 from langsmith.utils import get_env_var, tracing_is_enabled
 from pg import database, empty_database, query, unreachable  # noqa: F401
 
-from evals.boards import grade_board, load, solution, starting
+from evals.boards import load, play
 
 PHONE = "250-555-0142"
 NEW = "Lakeview in Peachland, 24 homes. Dana runs it."
@@ -91,7 +91,7 @@ def build(c: TestClient, text: str, **body: Any) -> list[dict[str, Any]]:
 
 def post(c: TestClient, draft: dict[str, Any], what: str, **body: Any) -> Any:
     path = f"/api/build/{draft['draft']}/{what}"
-    return c.post(path, json=body if what == "answer" else None, headers=auth(draft["draft_token"]))
+    return c.post(path, json=body, headers=auth(draft["draft_token"]))
 
 
 def answer(c: TestClient, draft: dict[str, Any], **body: Any) -> dict[str, Any]:
@@ -99,7 +99,7 @@ def answer(c: TestClient, draft: dict[str, Any], **body: Any) -> dict[str, Any]:
 
 
 def approve(c: TestClient, draft: dict[str, Any]) -> Any:
-    return post(c, draft, "approve")
+    return post(c, draft, "approve", preview=draft.get("preview", ""))
 
 
 def saved(url: str) -> tuple[int, int]:
@@ -371,6 +371,22 @@ def test_their_own_task_about_an_order_is_kept_but_a_status_is_never_a_buildings
     assert result.board is not None and result.board.tasks[0].text == words and not result.board.sites[0].detail
 
 
+def test_a_task_may_speak_of_an_order_only_if_they_did() -> None:
+    wanted = task("If there is an evacuation order, call tenants who need help leaving")
+    for request, calls in (("Lakeview in Peachland. If there's an order, someone has to call the tenants.", 1),
+                           ("Lakeview in Peachland. Someone has to call the tenants.", 2)):
+        model = Script(propose(site("Lakeview", "Peachland"), wanted), propose(site("Lakeview", "Peachland")))
+        assert asyncio.run(builder.draft(request, None, model, Places(None), Settings())).calls == calls
+
+
+def test_drafting_boards_leaves_budget_for_answers_about_fires(database) -> None:
+    model = Script(propose(*lakeview(), usd=0.6), propose(*lakeview()))
+    with client(database, model, daily_usd_cap=1.0) as c:
+        assert build(c, NEW)[-1]["type"] == "preview"
+        assert c.post("/api/build", json={"text": NEW}).status_code == 503 and len(model.seen) == 1
+        assert c.get("/api/health").json()["ai"] is True
+
+
 def test_the_persons_own_words_are_not_taken_for_invented_numbers() -> None:
     model = Script(propose(site("Three Sisters Homes", "Vernon", detail="nine homes")))
     request = "Three Sisters Homes in Vernon, nine homes."
@@ -487,10 +503,10 @@ def test_a_wrong_token_a_missing_draft_and_an_expired_one_are_the_same(database)
         mine, other = build(c, NEW)[-1], build(c, NEW)[-1]
         refused = []
         for headers in ({}, auth("wrong"), auth(other["draft_token"]), auth(edit_token)):
-            refused.append(c.post(f"/api/build/{mine['draft']}/approve", headers=headers))
+            refused.append(c.post(f"/api/build/{mine['draft']}/approve", json={"preview": mine["preview"]}, headers=headers))
             refused.append(c.post(f"/api/build/{mine['draft']}/answer", json={"text": "x"}, headers=headers))
         for draft in ("A" * 16, "%00", "x" * 300):
-            refused.append(c.post(f"/api/build/{draft}/approve", headers=auth(mine["draft_token"])))
+            refused.append(c.post(f"/api/build/{draft}/approve", json={"preview": "x"}, headers=auth(mine["draft_token"])))
         query(database, "UPDATE drafts SET created_at = now() - interval '25 hours' WHERE id = %s", mine["draft"])
         refused += [approve(c, mine), post(c, mine, "answer", text="x")]
         assert {r.status_code for r in refused} == {404} and len({r.content for r in refused}) == 1
@@ -745,7 +761,7 @@ def test_a_later_step_cut_off_leaves_the_draft_as_last_shown(database) -> None:
             # The cut-off call was counted: that was the third and last.
             over = events(await http.post(f"{path}/answer", json={"text": "more"}, headers=headers))[-1]
             assert over["message"].startswith(builder.SPENT) and len(model.seen) == 3
-            done = await http.post(f"{path}/approve", headers=headers)
+            done = await http.post(f"{path}/approve", json={"preview": again["preview"]}, headers=headers)
             assert done.status_code == 201 and again["board"]["title"] == "Lake View"
 
     asyncio.run(go())
@@ -757,17 +773,22 @@ def test_while_one_step_runs_another_is_refused(database) -> None:
         model = Held(propose(*lakeview()), held=propose(*lakeview("Sam")))
         async with served(database, model, servers=2) as [(_, one), (_, two)]:
             shown = await first_preview(one)
-            path, headers = f"/api/build/{shown['draft']}", auth(shown["draft_token"])
+            path, headers, seen = f"/api/build/{shown['draft']}", auth(shown["draft_token"]), {"preview": shown["preview"]}
             running = asyncio.create_task(one.post(f"{path}/answer", json={"text": "Sam"}, headers=headers))
             await model.calling.wait()
             for r in (await two.post(f"{path}/answer", json={"text": "Jo"}, headers=headers),
-                      await two.post(f"{path}/approve", headers=headers)):
+                      await two.post(f"{path}/approve", json=seen, headers=headers)):
                 assert (r.status_code, r.json()["detail"]["message"]) == (409, "Still working on this draft.")
-            assert (await two.post(f"{path}/approve", headers=auth("wrong"))).status_code == 404
+            assert (await two.post(f"{path}/approve", json=seen, headers=auth("wrong"))).status_code == 404
             assert saved(database) == (0, 0)
             model.finish.set()
-            assert events(await running)[-1]["type"] == "preview"
-            assert (await two.post(f"{path}/approve", headers=headers)).status_code == 201
+            corrected = events(await running)[-1]
+            # The first preview may still be on a screen the correction never reached.
+            late = await two.post(f"{path}/approve", json=seen, headers=headers)
+            assert late.status_code == 409 and late.json()["detail"]["preview"] == corrected
+            assert saved(database) == (0, 0)
+            seen = {"preview": corrected["preview"]}
+            assert (await two.post(f"{path}/approve", json=seen, headers=headers)).status_code == 201
 
     asyncio.run(go())
 
@@ -779,7 +800,8 @@ def test_two_approvals_at_once_make_one_board(database) -> None:
             for made in range(1, 7):
                 shown = await first_preview(one)
                 path, headers = f"/api/build/{shown['draft']}/approve", auth(shown["draft_token"])
-                both = await asyncio.gather(one.post(path, headers=headers), two.post(path, headers=headers))
+                seen = {"preview": shown["preview"]}
+                both = await asyncio.gather(*(x.post(path, json=seen, headers=headers) for x in (one, two)))
                 first, second = sorted(r.status_code for r in both)
                 assert first == 201 and second in (404, 409)
                 assert saved(database) == (made, made)
@@ -811,20 +833,9 @@ def test_even_if_a_claim_lapses_a_draft_is_used_up_once(database) -> None:
 
 @pytest.mark.parametrize("case", load(), ids=lambda c: c["id"])
 def test_every_board_case_can_be_passed_through_the_graph(case) -> None:
-    async def go() -> tuple[Any, ...]:
-        start = await starting(case.get("start"))
-        ops, note = solution(case, start)
-        model = Script(*[propose(*ops, note=note) for _ in range(4)])
-        result = await builder.draft(
-            case["ask"], start, model, Places(None), Settings(), case.get("answers"))
-        return start, ops, model, result
-
-    start, ops, model, result = asyncio.run(go())
-    assert len(model.seen) == 1, model.seen[-1][1][-1]["content"]  # nothing in a right answer is refused
-    assert result.type == ("preview" if ops else "unchanged"), result.message
-    assert grade_board(case["expect"], start, result.board, result.note, result.asked) == []
-    again = apply(start or blank("My board"), result.ops, builder.datetime.now(builder.UTC))
-    assert [s.spot for s in again.sites] == [s.spot for s in result.board.sites]
+    played = asyncio.run(play(case, None, Settings()))
+    assert played["findings"] == [] and played["calls"] == 1, played["message"]  # nothing in a right answer is refused
+    assert played["type"] == ("preview" if any("op" in o for o in case["solve"]) else "unchanged")
 
 
 def test_draft_goes_on_after_a_question_with_the_answers_given(geocoder) -> None:

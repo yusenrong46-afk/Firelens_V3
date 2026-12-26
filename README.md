@@ -9,7 +9,7 @@ family, or a place saved to check again.
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
 no AI. An earlier version of the agent had a first live evaluation on invented fires (below). Boards, for
-people who look after several buildings, have a server and a database but no screens yet. Nobody outside the project has used it yet.
+people who look after several buildings, can be built from a sentence through the API but have no screens yet. Nobody outside the project has used it yet.
 
 ## Run it
 
@@ -65,6 +65,7 @@ flowchart LR
 | `tools.py`, `agent.py` | What the agent can do, and one turn |
 | `llm.py`, `router.py` | One model call, and which model gets it |
 | `board.py`, `boards.py`, `boards_api.py` | Boards: what may change, storage and links, routes ([contract](docs/BOARDS.md)) |
+| `builder.py`, `proposals.py`, `build_api.py` | A board from a sentence: the graph, what a model sees and may write, routes |
 | `db.py`, `serving.py` | Postgres and the state servers share; whom to count, and turns that always end |
 | `api.py`, `web/` | HTTP and the interface |
 
@@ -98,7 +99,7 @@ transcripts showed one fault the graders missed (raw `follow_ups` text in two an
 To repeat it (paid): `python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3`
 
 Another 20 cases, in [`evals/boards.yaml`](evals/boards.yaml), describe what someone types to build or change a board and what
-the result must hold. Their worked solutions pass; no model has been run on them.
+the result must hold. Their worked solutions pass; no model has been run on them (`--boards`, paid with `--live`).
 
 A wrong answer about being inside an order or alert, or a forbidden claim, is counted separately as **critical**.
 Live runs save full transcripts, the exact models, prompt and commit, and stop at the dollar cap.

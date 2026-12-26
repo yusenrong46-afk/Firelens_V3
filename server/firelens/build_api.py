@@ -35,6 +35,7 @@ from .settings import Settings
 
 log = logging.getLogger(__name__)
 MAX_TEXT = 4000
+BUILD_SHARE = 0.5  # of the day's budget: drafting boards must not switch off answers about fires
 NOT_NOW = "The builder cannot be used right now. Buildings can still be added one by one."
 DATABASE_DOWN = (
     "The builder is unavailable because the database is. Try again shortly; "
@@ -44,6 +45,7 @@ BROKEN = "Something went wrong, and nothing was saved. Try again, or add buildin
 NO_DRAFT = "There is no draft here. It may have expired: start again."
 WORKING = "Still working on this draft."
 NOT_READY = "There is nothing to approve yet."
+MOVED_ON = "This draft has changed since the preview you were looking at. Check it again before saving."
 UNCHANGED = " What you saw before has not changed."
 
 
@@ -62,6 +64,12 @@ class Answer(Strict):
     text: str | None = Field(None, min_length=1, max_length=MAX_TEXT)
 
 
+class Approval(Strict):
+    """Which preview they are looking at. A later one can be waiting that never reached them."""
+
+    preview: str = Field(max_length=40)
+
+
 def build_router(
     boards: Boards | None, drafts: Drafts | None, checkpoints: AsyncConnectionPool | None,
     snapshots: SnapshotStore, places: Places, model: Model | None, budget: DailyBudget,
@@ -76,7 +84,7 @@ def build_router(
         return boards, drafts, checkpoints
 
     async def able() -> Model:
-        if model is None or not await budget.open():
+        if model is None or not await budget.open(BUILD_SHARE):
             raise refusal(503, NOT_NOW, type="failed")
         return model
 
@@ -120,7 +128,7 @@ def build_router(
         snapshot = await snapshots.get()
         board = Board.model_validate(shown["board"])
         return {
-            **event, "board": shown["board"], "changes": shown["changes"], "note": shown["note"],
+            **event, "preview": shown["id"], "board": shown["board"], "changes": shown["changes"], "note": shown["note"],
             "usd": values["usd"], "sites": await asyncio.to_thread(site_views, board, snapshot),
             "source": snapshot.source, "as_of": snapshot.taken_at.isoformat(),
             "as_of_text": advice.when(snapshot.taken_at),
@@ -203,8 +211,8 @@ def build_router(
         return stream(active, claim, token, inputs, first=False)
 
     @router.post("/{draft_id}/approve", status_code=201)
-    async def approve(draft_id: str, request: Request) -> dict[str, Any]:
-        claim, _ = await claimed(draft_id, request)
+    async def approve(draft_id: str, body: Approval, request: Request) -> dict[str, Any]:
+        claim, token = await claimed(draft_id, request)
         store, pending, _ = configured()
 
         async def use_up(db: psycopg.AsyncConnection) -> None:
@@ -216,6 +224,8 @@ def build_router(
             shown = values.get("shown")
             if not shown or shown["type"] != "preview":
                 raise refusal(409, NOT_READY)
+            if shown["id"] != body.preview:
+                raise refusal(409, MOVED_ON, preview=await told({**values, "failure": ""}, draft_id, token))
             if claim.board_id is None:
                 board = Board.model_validate(shown["board"])
                 board_id, edit_token, version = await store.create(board, first=use_up)

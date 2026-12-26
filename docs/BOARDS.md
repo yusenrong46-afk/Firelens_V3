@@ -25,8 +25,8 @@ What every part of FireLens Boards agrees on. The board and its operations are d
 | `DELETE /api/boards/{id}/view-link` | edit | | `204` |
 | `DELETE /api/boards/{id}` | edit | | `204`; the board, its versions and links are gone |
 | `POST /api/build` | anyone, or edit when `board` is sent | `{text, board?: id, version?}` | SSE: `step`, then `preview` or `question` or `failed` |
-| `POST /api/build/{draft}/answer` | draft token | `{choices: {"<site name>": Spot \| "another address"}}` | SSE, as above |
-| `POST /api/build/{draft}/approve` | draft token | | `201 {id, edit_token?, version}` |
+| `POST /api/build/{draft}/answer` | draft token | `{choices?: {"<site name>": Spot \| "another address"}, text?}` | SSE, as above. `text` corrects the draft in words |
+| `POST /api/build/{draft}/approve` | draft token | `{preview: id}` | `201 {id, edit_token?, version}` |
 
 ```
 BoardView = {
@@ -35,14 +35,25 @@ BoardView = {
   source, as_of, as_of_text,         # which records, and when they were taken
   sites: {<site id>: {situation: Situation, steps: Step[], message: string}}
 }
-preview  = {type, draft, draft_token, board: Board, sites: as above, changes: string[], usd}
+step     = {type, step: "planning" | "finding addresses" | "checking"}
+preview  = {type, preview: id, draft, draft_token, board: Board, sites, source, as_of, as_of_text: as above,
+            changes: string[], note, usd}
 question = {type, draft, draft_token, sites: [{name, address, candidates: Spot[]}]}
-failed   = {type, message}
+failed   = {type, message}             # a later step that fails leaves what was shown as it was
 ```
 `changes` is written by code from the two boards, never by a model: `Add: Penticton office, Penticton (town centre), Sam`.
-A `question` is asked for every site whose address has no single match; nothing is guessed. Approving a change to a board
-that has moved on answers `409`. The model sees names and typed addresses, never coordinates, phone numbers or tokens.
-An operation the board refuses answers `422 {message}`, with the text of the `BoardError`.
+`note` is the model's one sentence about anything it left out, held to the same text checks as the board.
+A `question` is asked for every site whose address has no single match; nothing is guessed.
+
+The model sees the request, names, addresses, tasks and sections. It never sees points, board ids, tokens or stored
+phone numbers, and a phone number typed into other text is masked. It can type no fire or evacuation status, distance, or
+number nobody gave: such a draft goes back to it. A draft costs at most US$0.25 and four calls, and boards may use
+at most half of the day's budget, so questions about fires keep an answer.
+
+`409` means: the board has moved on; a step is still running; nothing is ready to approve; or the `preview` approved is
+not the latest, and then `detail.preview` holds the one to look at. `503` with `type: "failed"` means the builder is off,
+out of budget or without its database. Any refusal is `{detail: {message, …}}`.
+An operation sent by a person that the board refuses answers `422 {message}`, with the text of the `BoardError`.
 
 ## Storage
 Plain SQL in `server/firelens/migrations/*.sql`, applied in order by `python -m firelens.db migrate`.
@@ -54,8 +65,8 @@ Plain SQL in `server/firelens/migrations/*.sql`, applied in order by `python -m 
 | `conversations` | `id_hash, state jsonb, busy_until, used_at`; deleted after 24 hours |
 | `spend` | `day, usd` |
 | `rate_limits` | `key_hash, window_start, hits` |
-| `drafts` | `id, token_hash, board_id null, created_at`; deleted once approved, or after 24 hours |
-| LangGraph's checkpoint tables | the paused build behind each draft; deleted with it |
+| `drafts` | `id, token_hash, board_id null, busy_until, created_at`; deleted once approved, or after 24 hours |
+| LangGraph's checkpoint tables | the work behind each draft, with its addresses; made by `migrate`, deleted with the draft |
 
 Boards unopened for 180 days are deleted. With no `DATABASE_URL` the map and place checks work, and the assistant
 keeps its conversation, spend and limits in memory; boards answer `503`.

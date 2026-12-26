@@ -15,7 +15,7 @@ const events = (...list: object[]) => () => new Response(list.map((e) => `data: 
 test("a board's token is in the header and never in the address", async () => {
   const fetch = answering(() => Response.json({}));
   await changeBoard("abc", "sekret", 3, [{ op: "update_task", task: "t_1", done: true }]);
-  await approveBuild({ draft: "d1", draft_token: "sekret" });
+  await approveBuild({ draft: "d1", draft_token: "sekret", preview: "p1" });
   answering(() => new Response(null, { status: 204 }));
   await deleteBoard("abc", "sekret");
   for (const [url, init] of fetch.mock.calls) {

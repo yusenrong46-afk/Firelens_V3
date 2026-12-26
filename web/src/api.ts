@@ -64,7 +64,7 @@ export type SiteView = { situation: Situation; steps: Step[]; message: string };
 type Records = { source: string; as_of: string; as_of_text: string; sites: Record<string, SiteView> };
 export type BoardView = Records & { id: string; role: "edit" | "view"; version: number; updated_at: string; board: Board };
 export type Preview = Records & {
-  type: "preview"; draft: string; draft_token: string; board: Board; changes: string[]; note: string; usd: number;
+  type: "preview"; preview: string; draft: string; draft_token: string; board: Board; changes: string[]; note: string; usd: number;
 };
 export type Question = {
   type: "question"; draft: string; draft_token: string; sites: { name: string; address: string; candidates: Spot[] }[];
@@ -73,13 +73,13 @@ export type BuildEvent = { type: "step"; step: string } | Preview | Question | {
 
 export class ApiError extends Error {
   /** `status` is 0 when no answer came back at all. */
-  constructor(message: string, readonly candidates: Place[] = [], readonly status = 0) { super(message); }
+  constructor(message: string, readonly candidates: Place[] = [], readonly status = 0, readonly preview?: Preview) { super(message); }
 }
 
 async function failure(response: Response): Promise<ApiError> {
   const detail = (await response.json().catch(() => null))?.detail;
   const message = typeof detail === "string" ? detail : detail?.message;
-  return new ApiError(message ?? "FireLens could not answer. Try again, or check EmergencyInfoBC.", detail?.candidates, response.status);
+  return new ApiError(message ?? "FireLens could not answer. Try again, or check EmergencyInfoBC.", detail?.candidates, response.status, detail?.preview);
 }
 
 type Send = { method?: string; body?: unknown; token?: string; signal?: AbortSignal };
@@ -159,5 +159,6 @@ export const answerBuild = (
   draft: { draft: string; draft_token: string }, body: { choices?: Record<string, Spot | string>; text?: string },
   onEvent: (event: BuildEvent) => void, signal: AbortSignal,
 ) => stream<BuildEvent>(`/api/build/${encodeURIComponent(draft.draft)}/answer`, { body, token: draft.draft_token, signal }, BUILT, LOST, onEvent);
-export const approveBuild = (draft: { draft: string; draft_token: string }) =>
-  request<{ id: string; version: number; edit_token?: string }>(`/api/build/${encodeURIComponent(draft.draft)}/approve`, {}, draft.draft_token);
+/** Save exactly the preview shown. If a later one is waiting, the 409 carries it as `ApiError.preview`. */
+export const approveBuild = ({ draft, draft_token, preview }: Pick<Preview, "draft" | "draft_token" | "preview">) =>
+  request<{ id: string; version: number; edit_token?: string }>(`/api/build/${encodeURIComponent(draft)}/approve`, { preview }, draft_token);

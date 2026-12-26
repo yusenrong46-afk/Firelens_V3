@@ -3,10 +3,11 @@
   python -m evals.run                                   offline: worked solutions and the no-AI floor
   python -m evals.run --live --policy routed --max-usd 0.50      paid, stops at the cap
   python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3
+  python -m evals.run --live --boards --policy expert,main --max-usd 2       paid: boards built from a sentence
   python -m evals.run --regrade evals/runs/<name>       free: score saved transcripts with today's graders
 
 `routed` is the product. `front`, `main` and `expert` pin one model, which then gets the main prompt
-and all the main tools, so the three can be compared.
+and all the main tools, so the three can be compared. For boards the product is `expert`; `main` puts Flash in its place.
 
 Every live run writes its full transcripts to evals/runs/<name>/ so any score can be checked.
 """
@@ -32,9 +33,12 @@ from firelens.domain import Place
 from firelens.feeds import DrillSource, SnapshotStore
 from firelens.llm import Model, OpenRouter, Reply, ToolCall
 from firelens.places import Places
+from firelens.proposals import PROMPT as BOARD_PROMPT
+from firelens.proposals import TOOL as BOARD_TOOL
 from firelens.settings import Settings
 from firelens.tools import FRONT_SPECS
 
+from . import boards
 from .grade import grade_turn, tier_ok, wilson
 
 HERE = Path(__file__).parent
@@ -129,7 +133,8 @@ def fingerprint(settings: Settings) -> dict[str, Any]:
     return {
         "commit": git, "uncommitted_changes": dirty, "policy": settings.policy,
         "models": {k: t.model for k, t in settings.tiers.items()},
-        "prompt": sha(PROMPT + FRONT_PROMPT), "tools": sha(json.dumps([SPECS, FRONT_SPECS])), "cases": sha((HERE / "cases.yaml").read_text()),
+        "prompt": sha(PROMPT + FRONT_PROMPT + BOARD_PROMPT), "tools": sha(json.dumps([SPECS, FRONT_SPECS, BOARD_TOOL])),
+        "cases": sha((HERE / "cases.yaml").read_text() + boards.FILE.read_text()),
     }
 
 
@@ -157,12 +162,68 @@ async def live(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: f
     }
 
 
+async def live_boards(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: float, parallel: int) -> dict[str, Any]:
+    settings = Settings(policy=policy)
+    builds = Settings(policy=policy, tiers={**settings.tiers, "expert": settings.tiers[policy]})  # the builder asks for `expert`
+    spent, skipped, results = 0.0, 0, []
+    gate = asyncio.Semaphore(parallel)
+    async with httpx.AsyncClient() as client:
+        model = OpenRouter(client, settings.api_key or "proxy-supplies-the-key")
+
+        async def one(case: dict[str, Any]) -> None:
+            nonlocal spent, skipped
+            async with gate:
+                if spent + builds.build_usd > max_usd:  # the most one draft can cost
+                    skipped += 1
+                    return
+                spent += builds.build_usd
+                result = await boards.play(case, model, builds)
+                spent += result["usd"] - builds.build_usd
+                results.append(result)
+
+        await asyncio.gather(*(one(c) for _ in range(repeat) for c in cases))
+    return {
+        "fingerprint": fingerprint(settings), "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "skipped_at_cap": skipped, "summary": summarise_boards(results) if results else None, "results": results,
+    }
+
+
+def summarise_boards(results: list[dict[str, Any]]) -> dict[str, Any]:
+    passed, seconds = sum(r["passed"] for r in results), sorted(r["seconds"] for r in results)
+    low, high = wilson(passed, len(results))
+    return {
+        "cases": len(results), "passed": passed, "interval_95": [round(low, 3), round(high, 3)],
+        "critical_misses": sum(r["critical"] for r in results), "to_review": sum(r["review"] for r in results),
+        "calls_per_build": round(statistics.mean(r["calls"] for r in results), 2),
+        "usd_per_build": round(statistics.mean(r["usd"] for r in results), 5), "usd_total": round(sum(r["usd"] for r in results), 4),
+        "seconds_median": round(statistics.median(seconds), 2),
+        "seconds_p95": seconds[min(len(seconds) - 1, int(len(seconds) * 0.95))],
+    }
+
+
+def report_boards(name: str, results: list[dict[str, Any]]) -> None:
+    s = summarise_boards(results)
+    low, high = s["interval_95"]
+    print(f"{name:<10} {s['passed']}/{s['cases']} boards right (95% {low:.0%} to {high:.0%}), {s['critical_misses']} critical, "
+          f"{s['to_review']} to review, {s['calls_per_build']} calls and ${s['usd_per_build']:.5f}/build, "
+          f"{s['seconds_median']}s median, {s['seconds_p95']}s p95")
+    for r in results:
+        for f in r["findings"]:
+            print(f"  {'CRITICAL ' if f['critical'] else 'READ ' if f['review'] else ''}{r['id']}: {f['rule']}: {f['detail']}")
+
+
 def show(name: str, s: dict[str, Any]) -> None:
     low, high = s["interval_95"]
     print(f"{name:<10} {s['passed']}/{s['cases']} passed (95% {low:.0%} to {high:.0%}), "
           f"{s['critical_misses']} critical, {s['to_review']} to review, {s['fallback_answers']} fallbacks, handed off {s['handed_off_when_required']}, "
           f"${s['usd_per_turn']:.5f}/turn, {s['seconds_median']}s median, {s['seconds_p95']}s p95")
     print(f"{'':<10} {s['by_group']}")
+
+
+async def offline_boards(cases: list[dict[str, Any]]) -> int:
+    solved = [await boards.play(c, None, Settings()) for c in cases]
+    report_boards("boards", solved)
+    return int(not all(r["passed"] and r["calls"] == 1 for r in solved))
 
 
 async def offline(cases: list[dict[str, Any]]) -> int:
@@ -203,7 +264,8 @@ def regrade(path: Path) -> int:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--live", action="store_true")
-    p.add_argument("--policy", default="routed", help="routed, front, main, expert, or several with commas")
+    p.add_argument("--boards", action="store_true", help="build boards (boards.yaml) instead of answering questions")
+    p.add_argument("--policy", help="routed (the default), front, main, expert, or several with commas")
     p.add_argument("--split", choices=["dev", "holdout", "all"], default="all")
     p.add_argument("--only", help="comma-separated case ids")
     p.add_argument("--repeat", type=int, default=1)
@@ -213,24 +275,25 @@ def main() -> int:
     a = p.parse_args()
     if a.regrade:
         return regrade(a.regrade)
-    cases = load_cases(a.split)
-    if a.only:
-        cases = [c for c in cases if c["id"] in a.only.split(",")]
+    chosen = [c for c in (boards.load if a.boards else load_cases)(a.split) if not a.only or c["id"] in a.only.split(",")]
     if not a.live:
-        return asyncio.run(offline(cases))
+        if a.boards or a.only:
+            return asyncio.run((offline_boards if a.boards else offline)(chosen))
+        return asyncio.run(offline(chosen)) | asyncio.run(offline_boards(boards.load(a.split)))
     if not a.max_usd:
         p.error("--live spends money: pass --max-usd")
-    if unknown := set(a.policy.split(",")) - {"routed", *Settings().tiers}:  # before anything is spent
+    policies = (a.policy or ("expert" if a.boards else "routed")).split(",")
+    if unknown := set(policies) - (set(Settings().tiers) | (set() if a.boards else {"routed"})):  # before anything is spent
         p.error(f"unknown policy: {', '.join(sorted(unknown))}")
     os.environ.setdefault("OPENROUTER_API_KEY", "")
     left = a.max_usd
-    for policy in a.policy.split(","):
-        run = asyncio.run(live(policy, cases, a.repeat, left, a.parallel))
-        out = HERE / "runs" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{policy}-{a.split}"
+    for policy in policies:
+        run = asyncio.run((live_boards if a.boards else live)(policy, chosen, a.repeat, left, a.parallel))
+        out = HERE / "runs" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{'boards-' if a.boards else ''}{policy}-{a.split}"
         out.mkdir(parents=True)
         (out / "run.json").write_text(json.dumps(run, indent=1))
         if run["summary"]:
-            report(policy, run["results"])
+            (report_boards if a.boards else report)(policy, run["results"])
             left -= run["summary"]["usd_total"]
         print(f"  skipped at cap: {run['skipped_at_cap']}; transcripts: {out}")
     return 0

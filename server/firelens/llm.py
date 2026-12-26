@@ -63,10 +63,11 @@ class DailyBudget:
         self.cap, self.store = cap, store
         self._unbooked = 0.0  # spent while the database was away
 
-    async def open(self) -> bool:
+    async def open(self, share: float = 1.0) -> bool:
+        """`share`: closed once this much of the cap has gone, whatever it went on."""
         try:
             await self._book()
-            return await self.store.spent() < self.cap
+            return await self.store.spent() < self.cap * share
         except Unavailable:
             return False
 

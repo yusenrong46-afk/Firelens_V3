@@ -39,8 +39,9 @@ in `note`. The people on a board are the staff who look after it.
 
 FREE = ("title", "name", "role", "phone", "detail", "address", "text")  # what a model can type
 PROSE = ("detail", "text", "note")  # what reads as a sentence about a place
-# Besides what the ledger knows: a status by its official name, or a distance. Records give these.
-RECORDS_ONLY = ("evacuation order", "evacuation alert", "km ", "kilomet")  # "km " also ends "24km"
+# Besides what the ledger knows, only records give a status by its official name, or a distance.
+STATUS = ("evacuation order", "evacuation alert")
+DISTANCE = ("km ", "kilomet")  # "km " also ends "24km"
 HIDDEN = "[hidden]"
 STAND_IN = Spot(label="-", lat=50, lon=-120)  # for trying operations before any address is looked up
 
@@ -139,7 +140,10 @@ def _unfit(op: str, field: str, text: str | None, words: str) -> list[str]:
              if not (own and "typed as a word" in p)]
     if field in PROSE and " safe " in bare:  # the ledger knows "it is safe", not "the building is safe"
         found.append("never call anything safe. Leave that out.")
-    if (field in ("detail", "note") or not own) and any(w in bare for w in RECORDS_ONLY):
+    status = [w for w in STATUS if w in bare]
+    if op.endswith("_task") and all(f" {w.split()[1]}" in _bare(words) for w in status):
+        status = []  # they spoke of an order themselves: "If there is an evacuation order, call…"
+    if (field in ("detail", "note") or not own) and (status or any(w in bare for w in DISTANCE)):
         found.append("only official records give an evacuation status or a distance. Leave it out.")
     return [f"{what}: {p}" for p in found]
 
