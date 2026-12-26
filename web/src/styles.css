@@ -1,83 +1,104 @@
-/* The map page. Shared pieces are in ui.css. */
-.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / minmax(380px, 460px) minmax(0, 1fr); }
-.drill { grid-column: 1 / -1; }
-.panel { grid-row: 2; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-header { background: var(--ink); color: #dfeae5; padding: 14px 20px; font-size: 14px; }
-header h1 { font-size: 22px; line-height: 1.2; color: #fff; letter-spacing: -0.01em; }
-header a { color: #fff; }
-.emergency { margin-top: 4px; }
-.warning { background: #fff0d6; border-bottom: 1px solid #e0b46a; padding: 10px 20px; }
+/* The map page. Shared pieces are in ui.css, which loads after this file and also dresses the boards pages:
+   every rule here is under .app, so that it wins here and touches nothing there. */
+.app { height: 100dvh; display: flex; flex-direction: column; overflow: clip; }
+.app > .split { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / clamp(360px, 38vw, 480px) minmax(0, 1fr); }
+.app .mapbox { min-height: 0; display: flex; flex-direction: column; position: relative; }
+.app .mapbox > .map { flex: 1; }
 
-.saved { border-bottom: 1px solid var(--line); max-height: 28%; overflow: auto; }
-.saved li { display: flex; align-items: center; padding-right: 12px; }
-.saved li + li { border-top: 1px solid var(--line); }
-.saved li > button:first-child { flex: 1; min-width: 0; text-align: left; border: 0; border-radius: 0; background: none; padding: 8px 20px; }
-.saved span { display: block; font-size: 14px; color: var(--soft); }
-.saved .changed { color: var(--order); font-weight: 600; }
+/* The panel: the talk scrolls, the question box stays. At home it is one page that scrolls. */
+.app .panel { min-height: 0; overflow: auto; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.app .talk { flex: 1 1 0; min-height: 0; overflow: auto; padding: 28px 24px 24px; }
+.app .talk > * + * { margin-top: 18px; }
+.app .askbar { flex: none; padding: 14px 24px 20px; border-top: 1px solid var(--line); background: var(--paper); }
+.app .home > * { flex: none; }
+.app .home .talk { overflow: visible; padding-bottom: 26px; }
+.app .home .askbar { padding: 0 24px; border: 0; }
+.app .home .rest { flex: 1 0 auto; display: flex; flex-direction: column; }
+.app .rest > div { padding: 26px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.app .now { display: grid; gap: 10px; }
+.app .board { margin-top: auto; padding: 22px 24px 26px; background: var(--wash); display: grid; gap: 12px; justify-items: start; }
+.app .gap { padding: 10px 14px; background: var(--wash); border-radius: 6px; font-weight: 600; }
 
-.talk { flex: 1; overflow: auto; padding: 20px; }
-.start { display: grid; gap: 10px; }
-.start h2 { font-size: 24px; line-height: 1.25; letter-spacing: -0.015em; }
-.start p { margin-bottom: 8px; }
-.start button, .follow { text-align: left; display: block; width: 100%; }
-.follow { margin-top: 8px; }
-article + article { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
-article > * + * { margin-top: 14px; }
-.question { font-weight: 650; font-size: 18px; line-height: 1.35; }
-.working { color: var(--soft); }
-.answer p + p { margin-top: 8px; }
-.answer .item { padding-left: 16px; position: relative; }
-.answer .item::before { content: "–"; position: absolute; left: 0; }
-.error { color: var(--order); }
+/* Questions to tap: examples, follow-ups and places to choose from. */
+.app .choices button { display: block; width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-weight: 400; color: var(--blue); }
+.app .choices button:hover:not(:disabled) { box-shadow: none; text-decoration: underline; }
 
-.status { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
-.status h2 { font-size: 18px; line-height: 1.35; }
-.status.inside_order { border: 2px solid var(--order); }
-.status.inside_alert { border: 2px solid #c77700; }
-.status.inside_order h2 { background: var(--order); color: #fff; margin: -16px -16px 0; padding: 14px 16px; border-radius: 5px 5px 0 0; font-size: 20px; }
-.status.inside_alert h2 { background: #ffe3ad; color: #3a2100; margin: -16px -16px 0; padding: 14px 16px; border-radius: 5px 5px 0 0; font-size: 20px; }
-.status.unknown { border: 2px dashed var(--ink); }
-.records { margin-top: 10px; }
-.records li { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-.records li:first-child { border-top: 0; }
-.records b { grid-column: 2; grid-row: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
-.records span { color: var(--soft); font-size: 14px; }
-.notice { font-size: 14px; color: var(--soft); margin-top: 8px; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.status .row { margin-top: 14px; }
+.app .saved h2 { margin-bottom: 8px; }
+.app .saved li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+.app .saved li > button:first-child { flex: 1; min-width: 0; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.app .saved strong, .app .saved span { display: block; }
+.app .saved .changed { font-weight: 600; }
 
-.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
-.card h3 { font-size: 17px; margin-bottom: 8px; }
-.card p + a, .card p + button { display: inline-block; margin-top: 10px; }
-.card textarea { width: 100%; font: inherit; color: inherit; padding: 10px; border: 1px solid #9fb0a7; border-radius: 6px; resize: vertical; margin-bottom: 8px; }
-legend { font-weight: 650; padding: 10px 0 2px; }
-.step { display: flex; gap: 12px; align-items: flex-start; border-top: 1px solid var(--line); }
-.step label { flex: 1; display: flex; gap: 12px; padding: 10px 0; cursor: pointer; }
-.step input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--ink); }
-.step input:checked + span { color: var(--soft); text-decoration: line-through; }
-.step a { font-size: 14px; padding: 12px 0; }
-.needs { margin-top: 12px; display: grid; gap: 10px; justify-items: start; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.route { font-size: 14px; color: var(--soft); }
-.route summary { cursor: pointer; }
-.route li, .route p { margin-top: 4px; }
+/* One turn. */
+.app article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.app article + article { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
+.app article:focus:not(:focus-visible) { outline: none; }
+.app .extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.app .extras:empty { display: none; }
+.app .extras > section:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app .extras > section > .primary, .app .extras > section > a, .app .needs > .primary { justify-self: start; }
+.app .extras > section > a { padding: 10px 0; }
+.app .question { font-size: 19px; font-weight: 600; }
+.app .answer p + p { margin-top: 8px; }
+.app .answer .item { position: relative; padding-left: 16px; }
+.app .answer .item::before { content: "–"; position: absolute; left: 0; }
+.app .status { display: grid; gap: 4px; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 8px; }
+.app .status h2 { font-size: 20px; }
 
-.ask { border-top: 1px solid var(--line); padding: 12px 20px 16px; background: #fff; }
-.ask label { font-size: 14px; color: var(--soft); }
-.ask div { display: flex; gap: 8px; margin-top: 4px; }
-.ask input { flex: 1; min-width: 0; font: inherit; min-height: 44px; padding: 8px 12px; border: 1px solid #7f938a; border-radius: 6px; }
+.app .records li { position: relative; display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.app .records li > span { min-width: 0; }
+.app .records a { font-weight: 600; }
+.app .records a::after { content: ""; position: absolute; inset: 0; } /* the whole row is the target */
+.app .records .soft { display: block; }
+.app .records b { flex: none; }
 
-.map { grid-row: 2; }
+.app .progress li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); color: var(--soft); }
+.app .progress li::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); }
+.app .progress li.done { color: var(--ink); }
+.app .progress li.done::before { background: var(--ink); }
+
+.app .checks { margin-top: -10px; }
+.app .checks input:checked + span { color: var(--soft); text-decoration: line-through; }
+.app .checks a { display: flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 44px; margin: -10px 0; }
+.app .needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.app .route { font-size: 16px; color: var(--soft); }
+.app .route summary { padding: 11px 0; cursor: pointer; }
+.app .route li, .app .route p { margin-top: 4px; }
 
 @media (max-width: 800px) {
-  .app { grid-template: auto 30dvh minmax(0, 1fr) / 100%; }
-  .map { grid-row: 2; }
-  .panel { grid-row: 3; border: 0; border-top: 1px solid var(--line); }
-  header { padding: 6px 16px; font-size: 13px; }
-  .emergency { margin: 0; }
-   .start h2 { font-size: 21px; }
-  .ask label { display: none; }
-  header h1 { display: none; }
-  .talk { padding: 16px; scroll-padding-top: 12px; }
-  .ask { padding: 8px 16px 12px; }
+  /* The bar: the name over the emergency number, the other page beside them. */
+  .app > .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 16px; }
+  .app > .top > div { display: contents; }
+  .app > .top .name { grid-area: 1 / 1; font-size: 22px; line-height: 1.15; }
+  .app > .top p { grid-area: 2 / 1; color: var(--soft); }
+  .app > .top p a { padding: 12px 6px; }
+  .app > .top nav { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+  .app > .top nav a { color: var(--blue); text-decoration: underline; }
+  .app > .top nav a[aria-current] { display: none; }
+
+  .app > .split { display: flex; flex-direction: column; }
+  .app .panel { flex: 1; }
+  .app .mapbox { flex: none; }
+  .app .mapbox.strip { height: 112px; }
+  .app .mapbox.big { height: 62dvh; }
+  /* A strip is too small to tap a spot on: all of it, but the credit, makes the map larger. */
+  .app .strip :is(.map-tools, .map-records, .map-legend, .maplibregl-ctrl-bottom-right, .maplibregl-popup) { display: none; }
+  .app .strip .map-top { right: 120px; }
+  .app .mapbox.strip > .resize { position: absolute; z-index: 1; inset: 0 0 30px; display: flex; justify-content: flex-end; align-items: flex-start; min-height: 0; padding: 8px; border: 0; background: none; box-shadow: none; }
+  .app .strip > .resize span { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--paper); border-radius: 8px; box-shadow: 0 1px 6px #14181a59; font-size: 15px; }
+  .app .mapbox.strip > .resize:focus-visible { outline-offset: -3px; }
+  .app .mapbox.big > .resize { border-width: 0 0 1px; border-color: var(--line); border-radius: 0; }
+
+  .app .talk { padding: 14px 16px; }
+  .app .talk > * + *, .app article, .app .extras { gap: 12px; }
+  .app .talk > * + * { margin-top: 12px; }
+  .app article + article { margin-top: 20px; padding-top: 20px; }
+  .app .question { font-size: 17px; }
+  .app .home .talk { padding-bottom: 16px; }
+  .app .rest > div { padding: 16px; gap: 20px; }
+  .app .board { padding: 18px 16px 20px; }
+  .app .askbar, .app .home .askbar { padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+  .app .home .askbar { position: sticky; bottom: 0; z-index: 3; }
+  .app .askbar .prompt input, .app .askbar .prompt button { min-height: 48px; }
+  .app .askbar:not(.off) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
