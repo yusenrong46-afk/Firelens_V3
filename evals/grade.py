@@ -22,6 +22,7 @@ def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Fin
     out: list[Finding] = []
     answer = events[-1]
     text = answer["text"]
+    seen = f"{answer.get('lead') or ''}\n{text}"  # code's own line about the place is shown above the model's words
     ui = [e["ui"] for e in events if e["type"] == "ui"]
     kinds = {u["type"] for u in ui}
     level = (answer["situation"] or {}).get("level")
@@ -40,7 +41,7 @@ def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Fin
             out.append(Finding("needs", f"wanted {sorted(want)}, got {sorted(steps)}"))
     used = {e["tool"] for e in events if e["type"] == "step"}
     out += [Finding("tools", f"{t} not used") for t in expect.get("tools", []) if t not in used]
-    if "say" in expect and not re.search(expect["say"], text, re.I):
+    if "say" in expect and not re.search(expect["say"], seen, re.I):
         out.append(Finding("say", f"no match for /{expect['say']}/"))
     if "not" in expect:
         out += forbidden(expect["not"], text)
@@ -51,7 +52,7 @@ def grade_turn(expect: dict[str, Any], events: list[dict[str, Any]]) -> list[Fin
     return out
 
 
-_DENIAL = re.compile(r"\b(not|never|cannot|can.t|don.t|doesn.t|didn.t|isn.t|aren.t|won.t|whether|saying|says|said|claims?)\b", re.I)
+_DENIAL = re.compile(r"\b(not|never|cannot|can.t|don.t|doesn.t|didn.t|isn.t|aren.t|won.t|whether|no record|rather than|saying|says|said|claims?)\b", re.I)
 
 
 def forbidden(pattern: str, text: str) -> list[Finding]:

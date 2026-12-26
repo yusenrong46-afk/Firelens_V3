@@ -281,8 +281,8 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite, 
           container: box.current!,
           style: firstStyle(recordData(data?.features ?? [], new Set())),
           bounds: extent((sites ?? []).map((s) => [s.lon, s.lat])) ?? PROVINCE,
-          fitBoundsOptions: { padding: 24, maxZoom: 10 },
-          minZoom: 3, maxZoom: 16, maxPitch: 75, dragRotate: false, touchPitch: false,
+          fitBoundsOptions: { padding: Math.min(24, box.current!.clientHeight / 10), maxZoom: 10 },
+          minZoom: 2, maxZoom: 16, maxPitch: 75, dragRotate: false, touchPitch: false,
           attributionControl: false, // the credit is ours, and shows whether or not the background arrives
           canvasContextAttributes: { antialias: true },
           locale: { "Map.Title": "Interactive map: arrow keys move it, plus and minus zoom" },
@@ -464,8 +464,8 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite, 
         )}
         <p className="map-credit">
           <a href="https://registry.opendata.aws/terrain-tiles/" {...LINK}>Terrain Tiles</a> · <a href="https://openfreemap.org/" {...LINK}>OpenFreeMap</a>{" "}
-          © <a href="https://openmaptiles.org/" {...LINK}>OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" {...LINK}>OpenStreetMap contributors</a> · B.C. data:{" "}
-          <a href="https://www2.gov.bc.ca/gov/content?id=A519A56BC2BF44E4A008B33FCF527F61" {...LINK}>Open Government Licence – B.C.</a>
+          © <a href="https://openmaptiles.org/" {...LINK}>OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" {...LINK}>OpenStreetMap contributors</a>
+          <span> · B.C. data: <a href="https://www2.gov.bc.ca/gov/content?id=A519A56BC2BF44E4A008B33FCF527F61" {...LINK}>Open Government Licence – B.C.</a></span>
         </p>
       </div>
     </div>
