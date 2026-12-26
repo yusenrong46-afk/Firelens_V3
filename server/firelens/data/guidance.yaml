@@ -1,0 +1,195 @@
+# What FireLens may say about general topics. Written for FireLens in its own words; the link is where
+# to check it. No agency has reviewed this text. `reviewed` stays false until a named person has read it.
+# Every passage needs id, title, text, link, licence and reviewed, or loading fails.
+
+- id: evacuation-stages
+  title: Evacuation alert, evacuation order and all clear
+  text: >-
+    An evacuation alert means be ready to leave on short notice. An evacuation order means leave now. All clear, or
+    rescinded, means the issuing authority has lifted it. Local governments and First Nations issue them.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
+- id: alert-leave-early
+  title: Leaving during an evacuation alert
+  text: >-
+    You do not have to wait for an order to leave. Leaving during an alert helps people who need more time, such as
+    those with young children, health conditions, limited mobility, large animals or no vehicle of their own.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
+- id: returning-home
+  title: Going home after an evacuation
+  text: >-
+    Go back only when the authority that issued the order lifts it. A fire being listed as Being Held or Under Control
+    does not lift an evacuation order. Expect hazards such as damaged trees, ash and services that are still off.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
+- id: stages-of-control
+  title: Out of Control, Being Held, Under Control and Out
+  text: >-
+    Out of Control means the fire is spreading or expected to spread. Being Held means it is not expected to grow past
+    its current lines under expected conditions. Under Control means it is not expected to spread further. Out means it
+    is extinguished. None of these says whether an area is open or safe to enter.
+  link: https://wildfiresituation.nrs.gov.bc.ca/map
+  licence: own-words
+  reviewed: false
+- id: fire-of-note
+  title: What a wildfire of note is
+  text: >-
+    A wildfire of note is one the BC Wildfire Service highlights because it is highly visible or poses a potential
+    threat to public safety. A fire that is not of note can still matter to people close to it.
+  link: https://wildfiresituation.nrs.gov.bc.ca/map
+  licence: own-words
+  reviewed: false
+- id: perimeters
+  title: What the fire outline on a map means
+  text: >-
+    A mapped perimeter is the last surveyed or estimated outline of a fire. It can be days old, it is not the live fire
+    front, and small fires often have none.
+  link: https://wildfiresituation.nrs.gov.bc.ca/map
+  licence: own-words
+  reviewed: false
+- id: record-lag
+  title: How current the official records are
+  text: >-
+    Official wildfire and evacuation records are updated by the agencies on their own schedule, so they can trail what
+    is happening on the ground. If what you see or are told by officials differs from the map, follow the officials.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
+- id: grab-and-go-bag
+  title: What to pack in a grab-and-go bag
+  text: >-
+    Pack ID and key documents, medication and prescriptions, glasses, clothes, water, snacks, a phone charger, a
+    flashlight, some cash, and anything a baby or pet needs. Keep it by the door in fire season.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: household-plan
+  title: Making a household emergency plan
+  text: >-
+    Agree on where you will go, two ways to get there, who collects children and pets, and one person outside the area
+    everyone will contact. Write it down and make sure each person has a copy.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: pets
+  title: Getting pets ready for an evacuation
+  text: >-
+    Keep carriers, leashes, food, water, medication and vaccination records together. Ask ahead which friends, hotels or
+    kennels take pets, because not every reception centre can. Take pets with you when you leave.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: livestock
+  title: Moving horses and other livestock
+  text: >-
+    Moving livestock takes far longer than moving people, so arrange trailers and a host site early, and start during an
+    alert rather than an order. Keep identification and feed records ready. Your local authority can tell you what help
+    exists for animals. Do not delay your own leaving to move them.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: mobility-medical
+  title: Leaving with a disability, medical equipment or oxygen
+  text: >-
+    Arrange in advance who will help you leave and what vehicle fits your equipment. Ask your supplier or care team about
+    portable oxygen, spare batteries, refills and refrigerated medication. Leave early if moving takes you longer. If you
+    cannot leave without help and are in danger, call 911 and say so.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: no-vehicle
+  title: Evacuating without a car
+  text: >-
+    Arrange a ride with a neighbour, friend or relative now, and a backup. Ask your local authority what transport it
+    offers during an evacuation. If you are in danger and have no way out, call 911.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: evacuee-support
+  title: Help with lodging, food and clothing after you leave
+  text: >-
+    People ordered out of their homes may be able to get short-term help with lodging, food and clothing through
+    Emergency Support Services. Your local authority or EmergencyInfoBC will say how to register and whether a reception
+    centre is open.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
+- id: home-ignition
+  title: Protecting a house or building from embers
+  text: >-
+    Wind-blown embers can start fires well ahead of the flames. Clear leaves and needles from roofs, gutters, decks and
+    the ground right beside the building. Move firewood, patio cushions and other things that burn away from walls, and
+    cover vents with fine metal mesh.
+  link: https://firesmartbc.ca/
+  licence: own-words
+  reviewed: false
+- id: yard
+  title: Preparing the yard around a building
+  text: >-
+    Start with the ground closest to the building, where nothing that burns should touch it. Further out, keep grass
+    short, prune low branches, and space out trees and shrubs, conifers above all.
+  link: https://firesmartbc.ca/
+  licence: own-words
+  reviewed: false
+- id: property-manager
+  title: Preparing a rental building or strata for wildfire
+  text: >-
+    Keep a current list of who is responsible for each building and how to reach them. Ask residents ahead of time who
+    would need help to leave. Know where shut-offs are, keep exits and fire lanes clear, and decide how you will send
+    notices if power or mobile service is down. Pass on official notices as issued; only the authority decides who leaves.
+  link: https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc
+  licence: own-words
+  reviewed: false
+- id: smoke
+  title: Wildfire smoke and health
+  text: >-
+    Smoke can affect health far from any fire. Reduce outdoor effort, keep indoor air clean, and take extra care with
+    infants, older adults, pregnancy, and heart or lung conditions. Get medical help for trouble breathing or chest pain.
+    FireLens has no air-quality data.
+  link: https://www.bccdc.ca/health-info/prevention-public-health/wildfire-smoke
+  licence: own-words
+  reviewed: false
+- id: clean-air-room
+  title: Making a cleaner-air room at home
+  text: >-
+    Pick one room, close its windows and doors, and run a portable air cleaner with a HEPA filter sized for the room.
+    Avoid adding smoke indoors from candles, frying or vacuuming. If it gets too hot to stay in, go somewhere cooler with
+    filtered air.
+  link: https://www.bccdc.ca/health-info/prevention-public-health/wildfire-smoke
+  licence: own-words
+  reviewed: false
+- id: roads
+  title: Checking whether a road is open
+  text: >-
+    FireLens has no road information. Check DriveBC for highway closures before you set out, and follow the route your
+    local authority gives if you have been told to leave.
+  link: https://www.drivebc.ca/
+  licence: own-words
+  reviewed: false
+- id: report-a-fire
+  title: Reporting a wildfire you can see
+  text: >-
+    If people are in danger, call 911. To report a wildfire in B.C., call 1-800-663-5555, or *5555 from a mobile phone.
+    Say where it is, how big it looks, what is burning and whether anything is threatened.
+  link: https://wildfiresituation.nrs.gov.bc.ca/map
+  licence: own-words
+  reviewed: false
+- id: drones
+  title: Flying a drone near a wildfire
+  text: >-
+    Do not fly a drone near a wildfire. It can force firefighting aircraft to land, and it is against the law.
+  link: https://wildfiresituation.nrs.gov.bc.ca/map
+  licence: own-words
+  reviewed: false
+- id: contacts
+  title: Who to contact
+  text: >-
+    In danger, call 911. For orders and alerts, use EmergencyInfoBC and your local authority. For fire status, use the
+    BC Wildfire Service map.
+  link: https://www.emergencyinfobc.gov.bc.ca/
+  licence: own-words
+  reviewed: false
