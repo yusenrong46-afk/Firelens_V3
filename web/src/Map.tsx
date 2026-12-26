@@ -76,9 +76,10 @@ function focusBox(focus: Focus, data: MapData | null): Box | null {
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 function show(map: MapLibre.Map, box: Box) {
-  // Keep what is shown out from under the buttons, but never ask a small map for more room than it has.
+  // Room for the buttons, but never more than a small map has. The same on opposite sides, so that what was
+  // asked for is in the middle and stays there when someone zooms in with the buttons.
   const { clientWidth: w, clientHeight: h } = map.getContainer();
-  const padding = { top: Math.min(56, h / 5), bottom: Math.min(48, h / 5), left: Math.min(24, w / 10), right: Math.min(68, w / 5) };
+  const x = Math.min(60, w / 7), y = Math.min(48, h / 5), padding = { top: y, bottom: y, left: x, right: x };
   map.fitBounds(box, { padding, maxZoom: 10, bearing: map.getBearing(), pitch: map.getPitch(), duration: reducedMotion() ? 0 : 800 });
 }
 
