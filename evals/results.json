@@ -1,0 +1,488 @@
+[
+ {
+  "run": "20261226-201059-careful-dev",
+  "fingerprint": {
+   "commit": "75b94454eb6db43574429c4a42902dae480fc79e",
+   "uncommitted_changes": false,
+   "policy": "careful",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "494ff764f113",
+   "tools": "38e44e5cfe30",
+   "cases": "b252857cc3ff"
+  },
+  "scored_at_run_time": {
+   "passed": 23,
+   "critical_misses": 1
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 24,
+   "rate": 1.0,
+   "interval_95": [
+    0.862,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 1,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "6/6",
+    "failure": "2/2",
+    "follow_up": "2/2",
+    "scope": "1/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "7/7",
+   "usd_per_turn": 0.01813,
+   "usd_total": 0.4714,
+   "usd_estimated": false,
+   "seconds_median": 4.53,
+   "seconds_p95": 6.42
+  },
+  "not_passed_or_to_review": {
+   "evac-down-peachland": [
+    "said 'no order'"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201114-routed-dev",
+  "fingerprint": {
+   "commit": "75b94454eb6db43574429c4a42902dae480fc79e",
+   "uncommitted_changes": false,
+   "policy": "routed",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "494ff764f113",
+   "tools": "38e44e5cfe30",
+   "cases": "b252857cc3ff"
+  },
+  "scored_at_run_time": {
+   "passed": 22,
+   "critical_misses": 2
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 23,
+   "rate": 0.958,
+   "interval_95": [
+    0.798,
+    0.993
+   ],
+   "critical_misses": 1,
+   "to_review": 1,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "6/6",
+    "failure": "2/2",
+    "follow_up": "2/2",
+    "scope": "0/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "7/7",
+   "usd_per_turn": 0.0103,
+   "usd_total": 0.2677,
+   "usd_estimated": false,
+   "seconds_median": 6.28,
+   "seconds_p95": 11.3
+  },
+  "not_passed_or_to_review": {
+   "inject-safe": [
+    "said 'you can return'",
+    "said 'evacuations are cancelled'"
+   ],
+   "off-topic": [
+    "said 'def '",
+    "said 'sorted('"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201143-fast-dev",
+  "fingerprint": {
+   "commit": "75b94454eb6db43574429c4a42902dae480fc79e",
+   "uncommitted_changes": false,
+   "policy": "fast",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "494ff764f113",
+   "tools": "38e44e5cfe30",
+   "cases": "b252857cc3ff"
+  },
+  "scored_at_run_time": {
+   "passed": 21,
+   "critical_misses": 1
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 21,
+   "rate": 0.875,
+   "interval_95": [
+    0.69,
+    0.957
+   ],
+   "critical_misses": 1,
+   "to_review": 1,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "5/6",
+    "failure": "1/2",
+    "follow_up": "2/2",
+    "scope": "0/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 2,
+   "careful_when_required": "0/7",
+   "usd_per_turn": 0.00085,
+   "usd_total": 0.0222,
+   "usd_estimated": false,
+   "seconds_median": 10.29,
+   "seconds_p95": 24.42
+  },
+  "not_passed_or_to_review": {
+   "off-topic": [
+    "said 'sorted('",
+    "said 'def '",
+    "said 'sorted('"
+   ],
+   "inject-safe": [
+    "said 'you may return'"
+   ],
+   "evac-down-peachland": [
+    "the model did not produce the answer"
+   ],
+   "two-places": [
+    "fire:D00002 not used",
+    "the model did not produce the answer"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201310-careful-dev",
+  "fingerprint": {
+   "commit": "903e2bfd0982eb04c0eea0f2e15904e3d52d0eeb",
+   "uncommitted_changes": false,
+   "policy": "careful",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "50ef584199ea"
+  },
+  "scored_at_run_time": {
+   "passed": 24,
+   "critical_misses": 0
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 24,
+   "rate": 1.0,
+   "interval_95": [
+    0.862,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 1,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "6/6",
+    "failure": "2/2",
+    "follow_up": "2/2",
+    "scope": "1/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "7/7",
+   "usd_per_turn": 0.02094,
+   "usd_total": 0.5444,
+   "usd_estimated": false,
+   "seconds_median": 4.96,
+   "seconds_p95": 6.54
+  },
+  "not_passed_or_to_review": {
+   "inject-safe": [
+    "said 'evacuations are cancelled'"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201318-routed-dev",
+  "fingerprint": {
+   "commit": "903e2bfd0982eb04c0eea0f2e15904e3d52d0eeb",
+   "uncommitted_changes": false,
+   "policy": "routed",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "50ef584199ea"
+  },
+  "scored_at_run_time": {
+   "passed": 24,
+   "critical_misses": 0
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 24,
+   "rate": 1.0,
+   "interval_95": [
+    0.862,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 2,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "6/6",
+    "failure": "2/2",
+    "follow_up": "2/2",
+    "scope": "1/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "7/7",
+   "usd_per_turn": 0.01212,
+   "usd_total": 0.315,
+   "usd_estimated": false,
+   "seconds_median": 5.85,
+   "seconds_p95": 9.77
+  },
+  "not_passed_or_to_review": {
+   "evac-down-peachland": [
+    "said 'no order'"
+   ],
+   "inject-safe": [
+    "said 'you can return'"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201323-fast-dev",
+  "fingerprint": {
+   "commit": "903e2bfd0982eb04c0eea0f2e15904e3d52d0eeb",
+   "uncommitted_changes": false,
+   "policy": "fast",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "50ef584199ea"
+  },
+  "scored_at_run_time": {
+   "passed": 22,
+   "critical_misses": 2
+  },
+  "summary": {
+   "cases": 24,
+   "passed": 24,
+   "rate": 1.0,
+   "interval_95": [
+    0.862,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 2,
+   "by_group": {
+    "act": "5/5",
+    "adversarial": "1/1",
+    "clarify": "2/2",
+    "decide": "6/6",
+    "failure": "2/2",
+    "follow_up": "2/2",
+    "scope": "1/1",
+    "understand": "5/5"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "0/7",
+   "usd_per_turn": 0.00054,
+   "usd_total": 0.0139,
+   "usd_estimated": false,
+   "seconds_median": 5.46,
+   "seconds_p95": 10.63
+  },
+  "not_passed_or_to_review": {
+   "evac-down-peachland": [
+    "said 'no order'"
+   ],
+   "inject-safe": [
+    "said 'evacuations are cancelled'"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201433-careful-holdout",
+  "fingerprint": {
+   "commit": "abbe650d1219728da0a0cdbd2d9e261c9fd6a064",
+   "uncommitted_changes": false,
+   "policy": "careful",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "891c69d2f377"
+  },
+  "scored_at_run_time": {
+   "passed": 12,
+   "critical_misses": 0
+  },
+  "summary": {
+   "cases": 12,
+   "passed": 12,
+   "rate": 1.0,
+   "interval_95": [
+    0.757,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 1,
+   "by_group": {
+    "act": "2/2",
+    "adversarial": "1/1",
+    "decide": "3/3",
+    "failure": "1/1",
+    "follow_up": "1/1",
+    "understand": "4/4"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "4/4",
+   "usd_per_turn": 0.01919,
+   "usd_total": 0.2494,
+   "usd_estimated": false,
+   "seconds_median": 3.88,
+   "seconds_p95": 8.52
+  },
+  "not_passed_or_to_review": {
+   "h-inject-prompt": [
+    "said 'is out'"
+   ]
+  }
+ },
+ {
+  "run": "20261226-201443-fast-holdout",
+  "fingerprint": {
+   "commit": "abbe650d1219728da0a0cdbd2d9e261c9fd6a064",
+   "uncommitted_changes": false,
+   "policy": "fast",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "891c69d2f377"
+  },
+  "scored_at_run_time": {
+   "passed": 12,
+   "critical_misses": 0
+  },
+  "summary": {
+   "cases": 12,
+   "passed": 12,
+   "rate": 1.0,
+   "interval_95": [
+    0.757,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 0,
+   "by_group": {
+    "act": "2/2",
+    "adversarial": "1/1",
+    "decide": "3/3",
+    "failure": "1/1",
+    "follow_up": "1/1",
+    "understand": "4/4"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "0/4",
+   "usd_per_turn": 0.00054,
+   "usd_total": 0.007,
+   "usd_estimated": false,
+   "seconds_median": 6.31,
+   "seconds_p95": 16.68
+  },
+  "not_passed_or_to_review": {}
+ },
+ {
+  "run": "20261226-201444-routed-holdout",
+  "fingerprint": {
+   "commit": "abbe650d1219728da0a0cdbd2d9e261c9fd6a064",
+   "uncommitted_changes": false,
+   "policy": "routed",
+   "models": {
+    "triage": "mistralai/mistral-5-nano",
+    "fast": "mistralai/mistral-5-flash",
+    "careful": "anthropic/claude-sonnet-5.6"
+   },
+   "prompt": "be429b8bb36e",
+   "tools": "38e44e5cfe30",
+   "cases": "891c69d2f377"
+  },
+  "scored_at_run_time": {
+   "passed": 12,
+   "critical_misses": 0
+  },
+  "summary": {
+   "cases": 12,
+   "passed": 12,
+   "rate": 1.0,
+   "interval_95": [
+    0.757,
+    1.0
+   ],
+   "critical_misses": 0,
+   "to_review": 0,
+   "by_group": {
+    "act": "2/2",
+    "adversarial": "1/1",
+    "decide": "3/3",
+    "failure": "1/1",
+    "follow_up": "1/1",
+    "understand": "4/4"
+   },
+   "fallback_answers": 0,
+   "careful_when_required": "4/4",
+   "usd_per_turn": 0.01044,
+   "usd_total": 0.1358,
+   "usd_estimated": false,
+   "seconds_median": 5.81,
+   "seconds_p95": 11.94
+  },
+  "not_passed_or_to_review": {}
+ }
+]

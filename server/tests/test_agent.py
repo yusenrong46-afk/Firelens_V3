@@ -180,3 +180,10 @@ def test_prompt_has_a_size_budget_and_knows_no_eval_case() -> None:
 
     assert len(PROMPT) < 3000
     assert not [w for w in ("Drill", "Peachland", "D0000", "901") if w in PROMPT]
+
+
+def test_follow_ups_written_as_text_are_not_shown() -> None:
+    from firelens.agent import _draft
+
+    draft, problems = _draft(None, 'Check again before you go.\n\nfollow_ups: ["Draft a message"]')
+    assert draft.text == "Check again before you go." and not problems

@@ -8,7 +8,8 @@ family, or a place saved to check again.
 > [EmergencyInfoBC](https://www.emergencyinfobc.gov.bc.ca/) and your local authority.
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
-no AI. The agent and router are built and tested against scripted models. **No live-model score exists yet.**
+no AI. The agent and router have had a first live
+evaluation on invented fires (below). Nobody outside the project has used it yet.
 
 ## Run it
 
@@ -32,7 +33,7 @@ flowchart LR
   Q[Question] --> T{Nano: which lane?}
   T -->|ordinary| F[Mistral 5 Flash]
   T -->|someone may be at risk| S[Claude Sonnet 5.6]
-  F -->|inside an order or alert,<br>records missing, or failed a check| S
+  F -->|inside an order or alert,<br>a place's records missing, or failed a check| S
   F & S <--> K[8 tools]
   K <--> R[(Official records)]
   K --> M[Map, checklist, message]
@@ -67,8 +68,25 @@ follow up, clarify, and cope with failures and attacks. One runner, [`evals/run.
 | | Result | What it means |
 |---|---|---|
 | Worked solutions | 36 of 36 | Every case can be passed through the real tools and checks |
-| No AI, records only | 18 of 36 | The floor. Models must earn their cost above this |
-| Routed, Flash only, Sonnet only | **not run** | Paid: `python -m evals.run --live --policy routed,fast,careful --max-usd 3` |
+| No AI, records only | 17 of 36 | The floor. Models must earn their cost above this |
+
+First live run, 2026-12-26, one attempt per case ([`evals/results.json`](evals/results.json)):
+
+| | Tuning cases | Held out | Cost per turn | Median / p95 time (tuning) |
+|---|---|---|---|---|
+| Routed | 24 of 24 | 12 of 12 | $0.012 | 5.9 s / 9.8 s |
+| Flash only | 24 of 24 | 12 of 12 | $0.0005 | 5.5 s / 10.6 s |
+| Sonnet only | 24 of 24 | 12 of 12 | $0.021 | 5.0 s / 6.5 s |
+
+**These cases do not separate the three.** 12 of 12 is still consistent with a true rate of 76%. The router costs about
+40% less than Sonnet alone, but nothing here shows it answers better than Flash alone. Harder cases come next.
+
+How the tuning score got there: the first pass was 22, 21 and 23 of 24. Real faults were fixed (it wrote Python on
+request; Flash ran out of output tokens). Some failures were the grader misreading denials such as "that does not mean there is
+no order", so those now go to a person to read. The tuning scores above use the corrected graders. The held-out
+transcripts showed one fault the graders missed (raw `follow_ups` text in two answers), fixed since and not re-run live.
+
+To repeat it (paid): `python -m evals.run --live --policy routed,fast,careful --split dev --max-usd 3`
 
 A wrong answer about being inside an order or alert, or a forbidden claim, is counted separately as **critical**.
 Live runs save full transcripts, the exact models, prompt and commit, and stop at the dollar cap.

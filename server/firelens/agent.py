@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -179,6 +180,8 @@ def _args(c: ToolCall) -> dict[str, Any]:
 
 def _draft(final: ToolCall | None, text: str) -> tuple[Respond, list[str]]:
     if final is None:  # some models answer in plain text; hold it to the same checks
+        # They sometimes write the follow_ups argument out as text. It is not part of the answer.
+        text = re.split(r"\n\s*follow_ups\s*[:=]", text)[0].rstrip()
         return Respond.model_construct(text=text, follow_ups=[]), []
     try:
         return Respond.model_validate_json(final.arguments), []
