@@ -195,6 +195,7 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
   latest.current = { data, onPin, onAsk, onSite, sites };
   const [made, setMade] = useState(false);
   const [styles, setStyles] = useState(0); // counts style loads: the first, and one after a lost context returns
+  const [drawn, setDrawn] = useState(false); // until then an empty map must not be read as "no records"
   const [broken, setBroken] = useState(false);
   const [background, setBackground] = useState<Background>("");
   const [three, setThree] = useState(false);
@@ -292,6 +293,7 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
           if (image && !map.hasImage(id)) map.addImage(id, image, { pixelRatio: 2 });
         });
         map.on("style.load", () => setStyles((n) => n + 1));
+        map.once("load", () => setDrawn(true));
         map.on("click", (e) => clicked(map, e));
         for (const layer of CLICKABLE) {
           map.on("mouseenter", layer, (e) => {
@@ -412,6 +414,7 @@ export function FireMap({ data, focus, pin, saved, onPin, onAsk, sites, onSite }
               <summary>Records on this map</summary>
               <div className="map-list"><Records data={data} onPick={made ? pick : undefined} onAsk={onAsk} /></div>
             </details>
+            {!drawn && <p className="map-note" role="status">Records are not drawn on the map yet.</p>}
             {!data && <p className="map-note" role="status">Official records are not loaded yet.</p>}
             {missing.length > 0 && <p className="map-note" role="status">Could not load {missing.join(", ")}. Missing records do not mean there are none.</p>}
             {background && <p className="map-note" role="status">{background === "map" ? "Background map" : "Terrain"} unavailable. Official records are still drawn.</p>}

@@ -123,6 +123,13 @@ test("records are in the first style, which asks nothing of any other host", asy
   expect(map.sources.terrain).toBeUndefined();
 });
 
+test("until the records are on the map it says they are not", async () => {
+  const { map } = await mapped();
+  expect(screen.getByText("Records are not drawn on the map yet.")).toBeTruthy();
+  map.emit("load");
+  expect(screen.queryByText("Records are not drawn on the map yet.")).toBeNull();
+});
+
 test("a background that fails leaves the records drawn and says so", async () => {
   const { map } = await mapped();
   map.emit("load");
