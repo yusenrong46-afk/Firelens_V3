@@ -40,7 +40,6 @@ class Ledger:
         self.facts |= {
             f"{r.ref}.name": r.name,
             f"{r.ref}.status": r.status,
-            f"{r.ref}.updated": advice.when(r.updated_at),
         }
         row: dict[str, Any] = {"ref": r.ref, "name": r.name, "status": r.status}
         if r.size_ha is not None:
@@ -50,6 +49,7 @@ class Ledger:
             self.facts[f"{r.ref}.issuer"] = r.issuer
             row["issuer"] = r.issuer
         if r.updated_at:
+            self.facts[f"{r.ref}.updated"] = advice.when(r.updated_at)
             row["updated"] = r.updated_at.isoformat()
         if r.fire_of_note:
             row["fire_of_note"] = True

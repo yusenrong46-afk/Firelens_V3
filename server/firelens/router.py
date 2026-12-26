@@ -74,7 +74,7 @@ class Router:
             reply = await self._call(
                 self.settings.tiers["triage"], "sort the question",
                 [{"role": "system", "content": TRIAGE}, {"role": "user", "content": message}],
-                [], min(6.0, timeout), 200, LANES,
+                [], min(6.0, timeout), 500, LANES,
             )
             lane = json.loads(strip_fences(reply.text))["lane"]
         except (ModelError, ValueError, KeyError, TypeError):

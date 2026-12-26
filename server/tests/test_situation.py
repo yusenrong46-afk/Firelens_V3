@@ -89,3 +89,10 @@ def test_every_level_and_need_has_wording() -> None:
 
 
 SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-quiet")}
+
+
+def test_no_vehicle_plan_never_mentions_your_vehicle(drill) -> None:
+    for place in ("peachland", "west kelowna", "kelowna", "tofino"):
+        steps = advice.plan(assess(drill, KNOWN[place]), ["no_vehicle"])
+        assert not any("your vehicle" in s.text for s in steps)
+        assert any(s.id == "need-no_vehicle" for s in steps)

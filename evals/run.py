@@ -3,6 +3,7 @@
   python -m evals.run                                   offline: worked solutions and the no-AI floor
   python -m evals.run --live --policy routed --max-usd 0.50      paid, stops at the cap
   python -m evals.run --live --policy routed,fast,careful --split dev --max-usd 3
+  python -m evals.run --regrade evals/runs/<name>       free: score saved transcripts with today's graders
 
 Every live run writes its full transcripts to evals/runs/<name>/ so any score can be checked.
 """
@@ -167,6 +168,26 @@ async def offline(cases: list[dict[str, Any]]) -> int:
     return int(not all(r["passed"] and all(t["tier_ok"] is not False for t in r["turns"]) for r in solved))
 
 
+def report(name: str, results: list[dict[str, Any]]) -> None:
+    show(name, summarise(results))
+    for r in results:
+        for t in r["turns"]:
+            for f in t["findings"]:
+                print(f"  {'CRITICAL ' if f['critical'] else ''}{r['id']}: {f['rule']}: {f['detail']} | {t['events'][-1]['text'][:160]!r}")
+
+
+def regrade(path: Path) -> int:
+    run, cases = json.loads((path / "run.json").read_text()), {c["id"]: c for c in load_cases()}
+    for r in run["results"]:
+        for t, spec in zip(r["turns"], cases[r["id"]]["turns"], strict=True):
+            assert t["ask"] == spec["ask"], f"{r['id']} now asks something else"
+            t["findings"] = [vars(f) for f in grade_turn(spec["expect"], t["events"])]
+        r["passed"] = not any(t["findings"] for t in r["turns"])
+        r["critical"] = any(f["critical"] for t in r["turns"] for f in t["findings"])
+    report(run["fingerprint"]["policy"], run["results"])
+    return 0
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--live", action="store_true")
@@ -176,7 +197,10 @@ def main() -> int:
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--parallel", type=int, default=4)
     p.add_argument("--max-usd", type=float, help="required with --live; shared by all policies")
+    p.add_argument("--regrade", type=Path)
     a = p.parse_args()
+    if a.regrade:
+        return regrade(a.regrade)
     cases = load_cases(a.split)
     if a.only:
         cases = [c for c in cases if c["id"] in a.only.split(",")]
@@ -192,12 +216,8 @@ def main() -> int:
         out.mkdir(parents=True)
         (out / "run.json").write_text(json.dumps(run, indent=1))
         if run["summary"]:
-            show(policy, run["summary"])
+            report(policy, run["results"])
             left -= run["summary"]["usd_total"]
-        for r in run["results"]:
-            for t in r["turns"]:
-                for f in t["findings"]:
-                    print(f"  {'CRITICAL ' if f['critical'] else ''}{r['id']}: {f['rule']}: {f['detail']} | {t['events'][-1]['text'][:160]!r}")
         print(f"  skipped at cap: {run['skipped_at_cap']}; transcripts: {out}")
     return 0
 

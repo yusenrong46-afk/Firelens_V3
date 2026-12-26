@@ -128,7 +128,8 @@ def plan(s: Situation, needs: Iterable[str]) -> list[Step]:
         return [
             Step("ready", "Get ready to leave at short notice. You do not have to wait for an order.", "now", EMERGENCY_INFO),
             Step("bag", "Put a bag by the door: ID, medication, clothes, water, chargers, key documents.", "now", PREPARED),
-            Step("vehicle", "Fuel or charge your vehicle and park it facing out.", "now", PREPARED),
+            *([] if "no_vehicle" in needs else
+              [Step("vehicle", "Fuel or charge your vehicle and park it facing out.", "now", PREPARED)]),
             *_needs_steps(needs, leaving=False),
             Step("route", "Pick two ways out and a place to stay outside the area.", "next", PREPARED),
             Step("watch", "Check for an order often, and keep your phone on overnight.", "next", EMERGENCY_INFO),

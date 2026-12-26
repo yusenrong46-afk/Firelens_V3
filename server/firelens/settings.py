@@ -20,8 +20,8 @@ def _tiers() -> dict[str, Tier]:
     # Prices are a fallback estimate (OpenRouter list, 2026-12-26). The provider's own
     # reported cost is used whenever it is present.
     return {
-        "triage": Tier("triage", env("FIRELENS_MODEL_TRIAGE", "mistralai/mistral-5-nano"), 0.042, 0.12),
-        "fast": Tier("fast", env("FIRELENS_MODEL_FAST", "mistralai/mistral-5-flash"), 0.084, 0.24),
+        "triage": Tier("triage", env("FIRELENS_MODEL_TRIAGE", "mistralai/mistral-5-nano"), 0.042, 0.12, "low"),
+        "fast": Tier("fast", env("FIRELENS_MODEL_FAST", "mistralai/mistral-5-flash"), 0.084, 0.24, "low"),
         "careful": Tier(
             "careful", env("FIRELENS_MODEL_CAREFUL", "anthropic/claude-sonnet-5.6"), 2.0, 10.0, "low"
         ),
@@ -42,7 +42,7 @@ class Settings:
     max_tool_calls: int = 8
     turn_seconds: float = 45.0
     call_seconds: float = 25.0
-    max_output_tokens: int = 1500
+    max_output_tokens: int = 2000
 
     # Shared limits
     daily_usd_cap: float = field(
