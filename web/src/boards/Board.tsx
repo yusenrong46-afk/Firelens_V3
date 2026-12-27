@@ -323,7 +323,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
           {phone && edit && <button type="button" className="round" aria-label="Share" onClick={share}><Icon name="share" /></button>}
         </header>
         {!phone && (
-          <div className="row actions">
+          <div className="row toolbar">
             <button type="button" className="primary" onClick={message}><Icon name="message" size={19} />Message tenants</button>
             {edit && <button type="button" onClick={share}><Icon name="share" size={19} />Share</button>}
             <button type="button" onClick={print}><Icon name="print" size={19} />Print</button>
@@ -363,7 +363,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
               {change.busy && <Steps steps={change.steps} />}
               {change.error && <p className="error" role="alert">{change.error} <button type="button" className="quiet" onClick={addSite}>Add a building</button></p>}
               {health?.ai === false
-                ? <div className="row off"><p className="aside">The assistant is off.</p><button type="button" onClick={addSite}>Add a building</button></div>
+                ? <div className="row off"><p className="soft">The assistant is off.</p><button type="button" onClick={addSite}>Add a building</button></div>
                 : <Prompt key="ask" label="Change this board" go="Update" max={4000} busy={change.busy} onStop={change.stop}
                     placeholder={phone ? "Change this board" : "Add our office in Penticton, Sam looks after it"}
                     value={words} onChange={setWords} onSubmit={(text) => void propose(text)}

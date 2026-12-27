@@ -21,7 +21,7 @@
 .title h1 { overflow-wrap: anywhere; }
 .title .time { margin-top: 6px; }
 .view-only { margin-top: 4px; font-size: 13px; font-weight: 600; }
-.actions { gap: 6px; }
+.toolbar { gap: 6px; }
 
 /* Names that open something read as names; a stretched one is the whole card or row it is in. */
 .app button.bare { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
@@ -110,6 +110,7 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
 .asks, .ask-one, .form, .confirm, .message, .site-sheet, .plan, .steplists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .plan, .ask-one { gap: 8px; }
 .ask-one h2, .plan h2 { font-size: 18px; }
+.app.boards .checks li > div { flex: 1; min-width: 0; padding: 12px 0 12px 14px; font-size: 15.5px; line-height: 1.4; } /* steps to read, not to tick */
 .choices { --inset: 48px; }
 .choices label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; cursor: pointer; }
 .field, .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }

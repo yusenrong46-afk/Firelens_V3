@@ -158,7 +158,7 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
 
 .sheet { width: min(520px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 20px; border: 0; border-radius: 28px; background: #fafbf9; box-shadow: var(--float); color: inherit; overflow: auto; overflow-wrap: anywhere; }
 .sheet::backdrop { background: #15181c99; }
-.sheet > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.sheet > header { position: sticky; top: -20px; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: -20px -20px 4px; padding: 20px 20px 10px; background: #fafbf9; } /* Close stays in reach */
 .sheet h1 { font-size: 24px; line-height: 1.15; letter-spacing: -.03em; }
 .sheet .drill { margin: 0; }
 
@@ -205,6 +205,7 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
   .plate h2.act { font-size: min(34px, 8.8vw); } /* "EmergencyInfoBC." must not break */
   /* From the bottom, with a top that stays put: a keyboard only takes from its foot. */
   .sheet { inset: 48px 0 0; width: 100%; height: calc(100dvh - 48px); max-height: none; margin: 0; padding: 16px; border-radius: 28px 28px 0 0; }
+  .sheet > header { top: -16px; margin: -16px -16px 4px; padding: 16px 16px 10px; }
 }
 @media (max-width: 359px) { .app > .head .brand .name { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } .app > .head .brand { padding: 0 9px; } }
 
