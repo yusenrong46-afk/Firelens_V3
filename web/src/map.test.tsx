@@ -18,7 +18,7 @@ vi.mock("maplibre-gl", () => {
     layers: { id: string }[];
     canvas = document.createElement("canvas");
     dragRotate = handler(); touchPitch = handler(); touchZoomRotate = handler(); keyboard = handler();
-    fitBounds = vi.fn(); easeTo = vi.fn(); setTerrain = vi.fn(); setGlyphs = vi.fn(); zoomIn = vi.fn(); zoomOut = vi.fn();
+    fitBounds = vi.fn(); easeTo = vi.fn(); setPadding = vi.fn(); setTerrain = vi.fn(); setGlyphs = vi.fn(); zoomIn = vi.fn(); zoomOut = vi.fn();
     addControl = vi.fn(); setMissingStyleImageResolver = vi.fn(); remove = vi.fn(); redraw = vi.fn();
     addSource = vi.fn((id: string, spec: object) => { this.sources[id] = spec; });
     constructor(readonly options: any) {
@@ -218,7 +218,7 @@ test("the list opens a record's popup, and what comes from outside stays text", 
   expect(onAsk).toHaveBeenCalledWith("Tell me about the <img src=x onerror=alert(1)> fire.");
   fireEvent.keyDown(popup, { key: "Escape" });
   expect(map.getContainer().querySelector(".popup")).toBeNull();
-  expect(document.activeElement?.textContent).toBe("Records on this map");
+  expect(document.activeElement?.textContent).toBe("Legend and records on this map");
 });
 
 test("a tap drops a pin only inside B.C., rounded, and a tap on a fire does not", async () => {
@@ -331,6 +331,33 @@ test("says which sites are off the map, after a move and when the sites change",
   const [[west], [east]] = map.fitBounds.mock.lastCall[0];
   expect(west).toBeLessThan(-121);
   expect(east).toBeGreaterThan(-119);
+});
+
+test("in pin mode the next tap is that spot, whatever is drawn there", async () => {
+  const onPin = vi.fn(), onTap = vi.fn();
+  const { map, view } = await mapped({ onPin, onTap });
+  click(map, 49.8, -119.7);
+  expect(onTap).toHaveBeenCalledOnce(); // a map too small to tap a place on
+  expect(onPin).not.toHaveBeenCalled();
+  fake.hits = ["fire:1"];
+  view.rerender(<FireMap {...props} onPin={onPin} onTap={onTap} picking="Tap the spot on the map to check it." />);
+  expect(screen.getByText("Tap the spot on the map to check it.")).toBeTruthy();
+  click(map, 49.8, -119.7);
+  expect(onPin).toHaveBeenCalledWith({ label: "your pin", lat: 49.8, lon: -119.7, exact: true });
+  expect(onTap).toHaveBeenCalledOnce();
+  expect(map.getContainer().querySelector(".popup")).toBeNull();
+});
+
+test("a site under what the page lays over the map counts as off it", async () => {
+  const sites: Site[] = [{ id: "a", n: 1, name: "a", lat: 50, lon: -119, level: "nothing_found" }];
+  const onView = vi.fn(), padding = { top: 0, right: 0, bottom: 0, left: 0 };
+  const { map, view } = await mapped({ sites, onView, padding });
+  expect(onView).toHaveBeenLastCalledWith([]); // the fake puts it at x 10, y 100
+  view.rerender(<FireMap {...props} sites={sites} onView={onView} padding={{ ...padding, left: 40 }} />);
+  expect(onView).toHaveBeenLastCalledWith(["a"]);
+  expect(map.setPadding).toHaveBeenLastCalledWith({ ...padding, left: 40 });
+  view.rerender(<FireMap {...props} sites={sites} onView={onView} padding={{ ...padding, bottom: 250 }} />);
+  expect(onView).toHaveBeenLastCalledWith(["a"]);
 });
 
 test("sites are numbered buttons that do not drop a pin, and the map fits them", async () => {

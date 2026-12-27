@@ -1,11 +1,7 @@
-import "@fontsource/barlow/400.css";
-import "@fontsource/barlow/600.css";
-import "@fontsource/barlow/700.css";
-import "@fontsource/barlow-semi-condensed/700.css";
+import "./ui.css"; // first: it has the font and the shared rules that pages then add to
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import "./ui.css";
 
 const Boards = lazy(() => import("./boards/Boards").then((m) => ({ default: m.Boards })));
 

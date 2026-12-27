@@ -53,7 +53,9 @@ test("the prompt sends trimmed words once, and offers Stop while busy", () => {
   const onSubmit = vi.fn(), onStop = vi.fn();
   const props = { label: "Ask", placeholder: "", go: "Ask", onChange: () => {}, onSubmit, onStop };
   const { rerender } = render(<Prompt {...props} value="  " busy={false} />);
-  expect((screen.getByRole("button", { name: "Ask" }) as HTMLButtonElement).disabled).toBe(true);
+  const send = screen.getByRole("button", { name: "Ask" });
+  expect(send.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(send);
   rerender(<Prompt {...props} value=" Kelowna " busy={false} />);
   fireEvent.click(screen.getByRole("button", { name: "Ask" }));
   rerender(<Prompt {...props} value="Kelowna" busy />);
@@ -61,6 +63,17 @@ test("the prompt sends trimmed words once, and offers Stop while busy", () => {
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(onSubmit.mock.calls).toEqual([["Kelowna"]]);
   expect(onStop).toHaveBeenCalledOnce();
+});
+
+test("Enter sends, and Shift with Enter only starts a new line", () => {
+  const onSubmit = vi.fn();
+  render(<Prompt label="Ask" placeholder="" go="Ask" value="two dogs" onChange={() => {}} onSubmit={onSubmit} busy={false} />);
+  const box = screen.getByRole("textbox", { name: "Ask" });
+  expect(box.tagName).toBe("TEXTAREA");
+  expect(fireEvent.keyDown(box, { key: "Enter", shiftKey: true })).toBe(true); // left to the text area
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(false);
+  expect(onSubmit).toHaveBeenCalledWith("two dogs");
 });
 
 test("a sheet opens as a dialog and closes from its button and Escape", () => {

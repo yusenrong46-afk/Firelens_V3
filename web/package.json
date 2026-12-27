@@ -8,8 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/barlow": "^6.0.0",
-    "@fontsource/barlow-semi-condensed": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
     "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

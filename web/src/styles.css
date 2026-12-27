@@ -1,110 +1,182 @@
-/* The map page. Shared pieces are in ui.css, which loads after this file and also dresses the boards pages:
-   every rule here is under .app, so that it wins here and touches nothing there. */
-.app { height: 100dvh; display: flex; flex-direction: column; overflow: clip; }
-.app > .split { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / clamp(360px, 38vw, 480px) minmax(0, 1fr); }
-.app .mapbox { min-height: 0; display: flex; flex-direction: column; position: relative; }
+/* The map page: what is in the panel. The frame and the shared pieces are in ui.css. */
+.app .mapbox { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .app .mapbox > .map { flex: 1; }
+.app .gap { padding: 12px 16px; border-radius: 18px; background: var(--fill); font-size: 14px; line-height: 1.45; font-weight: 500; }
+.app .fine, .app .notes, .app .time { font-size: 13px; line-height: 1.45; color: var(--soft); }
+.app .aside, .app .official { font-size: 13px; line-height: 1.4; color: var(--soft); }
+.app .aside { padding: 0 14px 8px; }
 
-/* The panel: the talk scrolls, the question box stays. At home it is one page that scrolls. */
-.app .panel { min-height: 0; overflow: auto; display: flex; flex-direction: column; overflow-wrap: anywhere; }
-.app .talk { flex: 1 1 0; min-height: 0; overflow: auto; padding: 28px 24px 24px; }
-.app .talk > * + * { margin-top: 18px; }
-.app .askbar { flex: none; padding: 14px 24px 20px; border-top: 1px solid var(--line); background: var(--paper); }
-.app .home > * { flex: none; }
-.app .home .talk { overflow: visible; padding-bottom: 26px; }
-.app .home .askbar { padding: 0 24px; border: 0; }
-.app .home .rest { flex: 1 0 auto; display: flex; flex-direction: column; }
-.app .rest > div { padding: 26px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
-.app .now { display: grid; gap: 10px; }
-.app .board { margin-top: auto; padding: 22px 24px 26px; background: var(--wash); display: grid; gap: 12px; justify-items: start; }
-.app .gap { padding: 10px 14px; background: var(--wash); border-radius: 6px; font-weight: 600; }
+/* The opening screen. */
+.home { display: flex; flex: 1 0 auto; flex-direction: column; }
+.home h1 { margin: 26px 0 10px; }
+.home .lead { margin-bottom: 26px; color: var(--soft); }
+.tiles { display: flex; gap: 8px; }
+.tiles + .gap { margin-top: 10px; }
+.app .tile {
+  flex: 1; min-width: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 12px; padding: 14px 14px 13px;
+  border-radius: 22px; font-size: 13px; font-weight: 500; text-align: left; text-wrap: balance;
+}
+.app .tile:is(:hover, :disabled) { color: inherit; }
+.app .tile:hover:not(:disabled) { filter: brightness(.96); }
+.app .tile.order { background: #fbe4e7; color: #7e0a20; }
+.app .tile.alert { background: #ffefbf; color: #523700; }
+.app .tile.fire { background: var(--fill); color: var(--ink); }
+.tile .figure { display: flex; justify-content: space-between; align-items: center; height: 30px; }
+.tile .figure b { font-size: 30px; line-height: 1; letter-spacing: -.04em; }
+.tile .figure b.none { font-size: 15px; letter-spacing: -.01em; }
+.tile.order .icon { color: var(--order); }
+.tile.alert .icon { color: #6a4700; }
+.home .time { margin: 10px 2px 22px; }
 
-/* Questions to tap: examples, follow-ups and places to choose from. */
-.app .choices button { display: block; width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; font-weight: 400; color: var(--blue); }
-.app .choices button:hover:not(:disabled) { box-shadow: none; text-decoration: underline; }
+.saved h3 { margin: 0 0 8px 14px; }
+.saved .rows { --inset: 46px; }
+.saved li { display: flex; align-items: center; }
+.app .saved .open {
+  flex: 1; flex-wrap: wrap; justify-content: flex-start; min-width: 0; min-height: 50px; gap: 2px 12px; padding: 6px 12px 6px 14px;
+  border-radius: 22px; background: none; font-size: 16px; font-weight: 400; text-align: left;
+}
+.saved .open .icon { color: var(--soft); }
+.saved strong { flex: 1; min-width: 40%; font-weight: 550; }
+.saved .soft { font-size: 14px; }
+.saved .changed { flex-basis: 100%; padding-left: 32px; font-size: 14px; font-weight: 600; }
+.app .saved .remove { flex: none; width: 44px; padding: 0; background: none; color: var(--soft); }
+/* With a mouse the cross waits until its row is pointed at or has the focus. */
+@media (hover: hover) and (pointer: fine) {
+  .app .saved .remove { width: 0; opacity: 0; overflow: hidden; }
+  .app .saved li:is(:hover, :focus-within) .remove { width: 44px; opacity: 1; overflow: visible; }
+}
 
-.app .saved h2 { margin-bottom: 8px; }
-.app .saved li { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
-.app .saved li > button:first-child { flex: 1; min-width: 0; padding: 8px 0; border: 0; border-radius: 0; background: none; text-align: left; font-weight: 400; }
-.app .saved strong, .app .saved span { display: block; }
-.app .saved .changed { font-weight: 600; }
+.app .boards { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 12px 12px 12px 14px; color: var(--ink); text-decoration: none; }
+.boards:first-child { margin-top: 0; }
+.boards > span { flex: 1; font-size: 14px; line-height: 1.35; }
+.boards b { display: block; font-size: 16px; font-weight: 550; }
+.boards .icon { color: var(--soft); }
+.ideas { margin-top: auto; padding: 14px 2px 0; }
+.app .ideas button {
+  width: 100%; justify-content: flex-start; gap: 12px; min-height: 46px; padding: 4px 0; border-radius: 12px; background: none;
+  font-weight: 400; text-align: left;
+}
+.app .ideas button:hover { background: var(--fill); }
+.ideas .icon { color: var(--soft); }
 
-/* One turn. */
-.app article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; scroll-margin-top: 28px; }
-.app .talk > article + article { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--line); }
-.app article:focus:not(:focus-visible) { outline: none; }
-.app .extras { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.app .extras:empty { display: none; }
-.app .extras > section:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.app .extras > section > .primary, .app .extras > section > a, .app .needs > .primary { justify-self: start; }
-.app .extras > section > a { padding: 10px 0; }
-.app .question { font-size: 19px; font-weight: 600; }
-.app .answer p + p { margin-top: 8px; }
-.app .answer .item { position: relative; padding-left: 16px; }
-.app .answer .item::before { content: "–"; position: absolute; left: 0; }
-.app .status { display: grid; gap: 4px; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 8px; }
-.app .status h2 { font-size: 20px; }
+/* A conversation. */
+.talk { display: flex; flex-direction: column; gap: 24px; }
+.turn { display: flex; flex-direction: column; gap: 13px; padding-top: 4px; scroll-margin-top: 4px; }
+.turn:focus:not(:focus-visible) { outline: none; }
+.question { align-self: flex-end; max-width: 84%; padding: 11px 16px; border-radius: 22px; background: #15181c12; line-height: 1.42; white-space: pre-wrap; text-wrap: pretty; }
+.plate.slim { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 22px; }
+.plate.slim p { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; }
+.plate.slim b { font-weight: 650; }
+.plate.slim a { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: #ffffff29; color: inherit; }
+.plate.slim.inside_alert a { background: #15181c14; }
+.app .wait { padding: 0 2px; font-size: 14px; line-height: 1.45; color: var(--soft); text-wrap: pretty; }
+.answer { display: grid; gap: 10px; padding: 2px 2px 0; line-height: 1.55; text-wrap: pretty; }
+.answer .item { position: relative; padding-left: 16px; }
+.answer .item::before { content: "•"; position: absolute; left: 2px; }
+.notes { display: grid; gap: 6px; padding: 0 2px; }
 
-.app .records li { position: relative; display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
-.app .records li > span { min-width: 0; }
-.app .records a { font-weight: 600; }
-.app .records a::after { content: ""; position: absolute; inset: 0; } /* the whole row is the target */
-.app .records .soft { display: block; }
-.app .records b { flex: none; }
+.progress { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
+.progress li { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 15px; color: var(--soft); }
+.progress li:not(.done) { color: var(--ink); font-weight: 550; }
+.progress li:not(.done)::before { content: ""; flex: none; width: 9px; height: 9px; margin: 0 4.5px; border-radius: 50%; background: currentColor; }
+@keyframes shine { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+/* The light that passes over the words is still readable on the panel. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .progress li:not(.done) span {
+    background: linear-gradient(90deg, var(--ink) 40%, #6e747d 50%, var(--ink) 60%) 0 0 / 200% 100%; background-clip: text; color: transparent;
+    animation: shine 2.2s linear infinite;
+  }
+}
 
-.app .progress li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); color: var(--soft); }
-.app .progress li::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); }
-.app .progress li.done { color: var(--ink); }
-.app .progress li.done::before { background: var(--ink); }
+.records h3 { margin: 0 0 8px 14px; }
+.records .rows { --inset: 62px; }
+.records a { display: flex; align-items: center; gap: 12px; padding: 11px 12px 11px 14px; border-radius: 22px; color: var(--ink); text-decoration: none; }
+.records a:hover { background: var(--fill); }
+.records a:focus-visible, .checks a:focus-visible { outline-offset: -3px; }
+.records .what { flex: 1; min-width: 0; }
+.records .what span { display: block; }
+.records .name { line-height: 1.3; font-weight: 550; }
+.records .soft { font-size: 14px; line-height: 1.35; }
+.records b { flex: none; max-width: 7em; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; line-height: 1.3; }
+.records a > .icon { margin-left: -4px; color: #7a818a; }
+.app .records .all { width: 100%; border-radius: 0 0 22px 22px; border-top: 1px solid var(--line); background: none; }
+.app .records .all:hover { background: var(--fill); }
+/* The signs the map draws: a fire's stage by shape as well as colour, an area's by its outline. */
+.sign { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: #c8310c; color: #fff; }
+.sign.held { background: #fff; box-shadow: inset 0 0 0 3px #c8310c; color: #c8310c; }
+.sign.under { background: #fff; box-shadow: inset 0 0 0 3px #55605f; }
+.sign.under::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #55605f; }
+.sign.order { background: var(--order); }
+.sign.alert { padding-bottom: 2px; background: var(--alert); color: var(--ink); }
 
-.app .extras ul + h2 { margin-top: 10px; }
-.app .checks li { padding: 0; }
-.app .checks label { padding: 11px 0; }
-.app .checks input:checked + span { color: var(--soft); text-decoration: line-through; }
-.app .checks a { display: flex; align-items: center; justify-content: flex-end; min-width: 48px; min-height: 46px; }
-.app .needs { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
-.app .route { font-size: 16px; color: var(--soft); }
-.app .route summary { padding: 11px 0; cursor: pointer; }
-.app .route li, .app .route p { margin-top: 4px; }
+.actions { display: flex; flex-direction: column; gap: 10px; }
+.actions > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions > div > span { display: flex; gap: 6px; margin-left: auto; }
+.app .actions > div > button:not(.round) { padding-left: 12px; }
+.app .needs { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px 16px; }
+.needs p { font-size: 14px; font-weight: 600; color: var(--soft); }
+.needs > div { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.extras { display: contents; }
+.extra:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; scroll-margin: 8px 0 40px; }
+.extra:focus:not(:focus-visible) { outline: none; }
+.app .extra.card { gap: 10px; padding: 14px 16px 16px; border-radius: 24px; }
+.plan h3 { margin: 6px 0 -1px 14px; }
+.plan h3:first-child { margin-top: 0; }
+.plan > ul, .extra.card > .grow, .extra.card > .end { align-self: stretch; }
+.plan .fine { padding: 4px 2px 0; }
+.checks li { display: flex; align-items: flex-start; }
+.checks label { display: flex; flex: 1; gap: 12px; min-width: 0; padding: 12px 0 12px 14px; cursor: pointer; }
+.checks label span { flex: 1; padding-top: 1px; font-size: 15.5px; line-height: 1.4; text-wrap: pretty; }
+.checks input:checked + span { color: var(--soft); }
+.checks a { display: grid; place-items: center; align-self: stretch; flex: none; width: 44px; min-height: 50px; margin-right: 4px; border-radius: 14px; color: var(--soft); }
+
+.message textarea { line-height: 1.5; }
+.message .end { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 2px -8px -8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.message .end span { padding-left: 8px; font-size: 13px; color: var(--soft); }
+
+.route { font-size: 13px; color: var(--soft); }
+.route summary { display: flex; align-items: center; gap: 4px; min-height: 44px; margin: -12px 0; padding: 0 2px; cursor: pointer; list-style: none; }
+.route summary::-webkit-details-marker { display: none; }
+.route summary .icon { transition: rotate .15s; }
+.route[open] summary .icon { rotate: 180deg; }
+.route ol { margin-top: 8px; }
+.route li, .route p { padding: 0 2px; margin-top: 4px; }
+.turn > .notes + .route { margin-top: -10px; }
+
+.follow { padding: 0 2px; }
+.app .follow button {
+  width: 100%; justify-content: flex-start; gap: 10px; min-height: 45px; padding: 6px 0; border-top: 1px solid var(--line); border-radius: 0;
+  background: none; font-weight: 400; text-align: left;
+}
+.app .follow button:hover { background: var(--fill); }
+.follow .icon { color: var(--soft); }
+
+/* What arrives rises into place. */
+@keyframes rise { from { opacity: 0; translate: 0 6px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .turn > *, .extra, .home { animation: rise .18s ease-out backwards; }
+}
 
 @media (max-width: 800px) {
-  /* The bar: the name over the emergency number, the other page beside them. */
-  .app > .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 8px 16px; }
-  .app > .top > div { display: contents; }
-  .app > .top .name { grid-area: 1 / 1; font-size: 22px; line-height: 1.15; }
-  .app > .top p { grid-area: 2 / 1; color: var(--soft); }
-  .app > .top p a { padding: 13px 8px; margin: 0 -8px; }
-  .app > .top nav { grid-area: 1 / 2 / 3 / 3; align-self: center; }
-  .app > .top nav a { color: var(--blue); text-decoration: underline; }
-  .app > .top nav a[aria-current] { display: none; }
+  /* The sheet takes more of the page as there is more to read, and less while someone looks for a spot. */
+  .app.home { --sheet: min(288px, 34dvh); }
+  .app.talking:where(:has(.turn:last-of-type .message)) { --sheet: min(206px, 24.4dvh); }
+  .app.talking:where(:has(.turn:last-of-type .plan:not([hidden]))) { --sheet: min(146px, 20dvh); }
+  .app.big.big { --sheet: 62dvh; }
+  .app .official { margin-top: 8px; font-size: 12px; text-align: center; }
+  .official a { padding: 8px 4px; color: var(--ink); font-weight: 500; text-underline-offset: 2px; }
 
-  .app > .split { display: flex; flex-direction: column; }
-  .app .panel { flex: 1; }
-  .app .mapbox { flex: none; }
-  .app .mapbox.strip { height: 132px; }
-  .app .strip .map-credit span { display: none; } /* one line here; all of it on the larger map */
-  .app .mapbox.big { height: 62dvh; }
-  /* A strip is too small to tap a spot on: all of it, but the credit, makes the map larger. */
-  .app .strip :is(.map-tools, .map-records, .map-legend, .maplibregl-ctrl-bottom-right, .maplibregl-popup) { display: none; }
-  .app .strip .map-top { right: 120px; }
-  .app .strip .map-fallback { padding-right: 116px; }
-  .app .mapbox.strip > .resize { position: absolute; z-index: 1; inset: 0 0 20px; display: flex; justify-content: flex-end; align-items: flex-start; min-height: 0; padding: 8px; border: 0; background: none; box-shadow: none; }
-  .app .strip > .resize span { display: flex; align-items: center; min-height: 44px; padding: 0 12px; background: var(--paper); border-radius: 8px; box-shadow: 0 1px 6px #14181a59; font-size: 15px; }
-  .app .mapbox.strip > .resize:focus-visible { outline-offset: -3px; }
-  .app .mapbox.big > .resize { border-width: 0 0 1px; border-color: var(--line); border-radius: 0; }
-
-  .app .talk { padding: 14px 16px; }
-  .app .talk > * + *, .app article, .app .extras { gap: 12px; }
-  .app .talk > * + * { margin-top: 12px; }
-  .app .talk > article + article { margin-top: 20px; padding-top: 20px; }
-  .app article { scroll-margin-top: 14px; }
-  .app .question { font-size: 17px; }
-  .app .home .talk { padding-bottom: 16px; }
-  .app .rest > div { padding: 16px; gap: 20px; }
-  .app .board { padding: 18px 16px 20px; }
-  .app .askbar, .app .home .askbar { padding: 10px 16px 14px; border-top: 1px solid var(--line); }
-  .app .home .askbar { position: sticky; bottom: 0; z-index: 3; }
-  .app .askbar .prompt input, .app .askbar .prompt button { min-height: 48px; }
-  .app .askbar .prompt input { padding: 0 10px; }
-  .app .askbar:not(.off) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .home h1 { margin: 6px 0 4px; }
+  .home .lead { margin-bottom: 16px; font-size: 15px; }
+  .app .tile { gap: 8px; padding: 12px 12px 11px; }
+  .home .time { margin: 8px 2px 14px; font-size: 12.5px; }
+  .ideas { padding-top: 0; }
+  .app .ideas button { min-height: 44px; }
+  .app .actions > div > button:not(.round) { padding-right: 16px; }
+}
+@media (max-width: 359px) {
+  .app .tile { padding: 10px 8px; font-size: 12px; }
+  .tile .figure b.none { font-size: 12.5px; }
+  .actions > div > button:not(.round) .icon { display: none; }
 }

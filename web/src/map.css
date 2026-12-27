@@ -1,73 +1,113 @@
-/* The map, wherever it is shown. It fills the box its page gives it; that box's place is the page's own. */
-.map { position: relative; min-height: 0; overflow: hidden; isolation: isolate; container-type: size; background: #cfdcdf; }
+/* The map, wherever it is shown. It fills the box its page gives it. What the page lays over its left edge and
+   its foot is --left and --under: its own controls, notes and lists keep clear of them. */
+.map { position: relative; min-height: 0; overflow: hidden; isolation: isolate; container-type: size; background: #dde3d2; }
 /* Two classes: MapLibre's own stylesheet arrives later and would otherwise win. */
 .map > .gl { position: absolute; inset: 0; font: inherit; }
+.map.picking .maplibregl-canvas { cursor: crosshair !important; }
 .map-top, .map-tools, .map-foot { position: absolute; z-index: 2; }
-.map-top { top: 8px; left: 8px; right: 60px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
-.map-top > *, .map-foot > * { pointer-events: auto; }
-.map-records, .map-legend, .map-note { background: #fffffff2; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
-.map summary { min-height: 44px; display: flex; align-items: center; gap: 6px; padding: 0 12px; cursor: pointer; font-weight: 650; }
-.map summary::before { content: "▸"; }
-.map details[open] > summary::before { content: "▾"; }
-.map-records { max-width: min(340px, 100%); }
-.map-list { max-height: max(90px, calc(100cqh - 150px)); overflow: auto; padding: 0 12px 12px; }
-.map-list h3, .map-fallback h3 { font-size: 13px; margin: 8px 0 4px; }
-.map-list li + li { margin-top: 4px; }
-.map-list button { width: 100%; text-align: left; line-height: 1.35; padding: 6px 10px; }
-.map-list button span { display: block; color: var(--soft); font-size: 12px; font-weight: 400; }
-.map-note { padding: 6px 12px; max-width: 340px; line-height: 1.35; }
-.map-tools { top: 8px; right: 8px; display: grid; gap: 4px; }
-.map-tools button { width: 44px; height: 44px; padding: 0; font-size: 20px; font-weight: 600; box-shadow: 0 1px 4px #0003; }
-.map-tools button[aria-pressed] { font-size: 15px; }
-.map-foot { left: 8px; right: 8px; bottom: 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
-.map-legend ul { display: grid; gap: 6px; padding: 0 14px 10px; max-height: max(90px, calc(100cqh - 120px)); overflow: auto; }
-.map-legend li { display: flex; gap: 10px; align-items: center; }
-.map-legend img { width: 20px; height: 20px; }
+.map-top { top: 72px; right: 80px; left: calc(var(--left) + 16px); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.map-note { max-width: 360px; padding: 9px 16px; border-radius: 18px; background: var(--glass); box-shadow: var(--lift); font-size: 13px; line-height: 1.35; pointer-events: auto; }
+.map-note.pick { background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; }
+
+/* Zoom, 3D, and the legend with the list of records, in one column. */
+.map-tools { top: 80px; right: 16px; display: flex; flex-direction: column; width: 48px; border-radius: 24px; background: var(--glass); box-shadow: var(--lift); }
+.map-tools > button, .map-tools summary {
+  display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border-radius: 24px; background: none;
+  font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
+}
+.map-tools > button[aria-pressed="true"], .map-more[open] > summary { background: var(--ink); color: #fff; }
+.map-tools summary::-webkit-details-marker { display: none; }
+.map-card {
+  position: absolute; top: 0; right: 56px; width: min(320px, calc(100cqw - var(--left) - 96px));
+  max-height: calc(100cqh - var(--under) - 96px); overflow: auto; overflow-wrap: anywhere; padding: 14px 16px 16px;
+  border-radius: 24px; background: #fff; box-shadow: var(--float); font-size: 14px; line-height: 1.4; scrollbar-width: thin;
+}
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.legend li { display: flex; gap: 8px; align-items: center; }
+.legend img { width: 20px; height: 20px; }
 .swatch { width: 20px; height: 13px; border: 2px solid #a50d26; background: #c4112f6b; }
 .swatch.alert { border: 2px dashed #8a5600; background: repeating-linear-gradient(135deg, #ffb91499 0 4px, #7a4b0099 4px 6px); }
 .swatch.perimeter { border: 2px dashed #7a2400; background: radial-gradient(#7a2400 1px, #8a2f0a38 1.5px) 0 0 / 5px 5px; }
-.map-credit { align-self: flex-end; max-width: 100%; background: #ffffffd9; border-radius: 4px; padding: 0 6px; font-size: 11px; line-height: 1.5; text-align: right; }
-.map-credit a { color: var(--ink); }
-.map-fallback { position: absolute; inset: 0 0 34px; z-index: 1; overflow: auto; background: var(--paper); padding: 12px 16px; font-size: 14px; } /* stops above the credit */
-.map:has(.map-fallback) { background: var(--paper); }
-.map-fallback li { padding: 8px 0; border-top: 1px solid var(--line); }
-.map-fallback li button, .map-fallback li a { display: inline-block; margin: 4px 12px 0 0; }
+.map-card h2 { margin: 12px 0 0; font-size: 16px; letter-spacing: -.01em; }
+
+/* The records by kind, in that card or instead of the map. */
+:is(.map-card, .map-fallback) h3 { margin: 14px 0 4px; font-size: 13px; }
+:is(.map-card, .map-fallback) > p { margin-top: 6px; }
+.map-card li button { width: 100%; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 4px; padding: 8px 14px; border-radius: 16px; font-size: 14px; text-align: left; }
+.map-card li button span { color: var(--soft); font-size: 12px; font-weight: 400; }
+.map-fallback {
+  position: absolute; z-index: 1; top: 72px; right: 16px; bottom: calc(var(--under) + 48px); left: calc(var(--left) + 16px); overflow: auto;
+  padding: 16px 18px; border-radius: 24px; background: #fff; box-shadow: var(--ring); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.map:has(.map-fallback) { background: #eef0ea; }
+.map-fallback li { padding: 10px 0; border-top: 1px solid var(--line); }
+.map-fallback li :is(button, a) { display: inline-flex; margin: 6px 12px 0 0; min-height: 44px; align-items: center; }
+
+/* The credit, and the scale above it. */
+.map-foot { right: 16px; bottom: calc(var(--under) + 14px); left: calc(var(--left) + 16px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+.map-foot > * { pointer-events: auto; }
+.map-credit { padding: 3px 10px; border-radius: 12px; background: #fbfcfadb; color: #3c434b; font-size: 11px; line-height: 1.5; }
+.map-credit a { color: inherit; text-decoration: none; }
+.map-credit a:hover { text-decoration: underline; }
+.map .short-credit { display: none; }
+.map .maplibregl-ctrl-bottom-right { right: 6px; bottom: calc(var(--under) + 40px); }
+.map .maplibregl-ctrl-scale { border: solid #3c434b; border-width: 0 1.5px 1.5px; background: #fbfcfadb; font: 10px/1.6 inherit; color: #3c434b; }
 
 /* Markers. MapLibre places them with position: absolute, which nothing here may override. */
-.mark { width: 24px; height: 24px; border-radius: 50%; border: 5px solid #fff; background: #0b57a4; box-shadow: 0 0 0 2px #0b57a4, 0 3px 8px #0006; pointer-events: none; }
-.mark.saved { width: 20px; height: 20px; border: 4px solid #0b57a4; background: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 6px #0006; }
-.map .site { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 7px; border: 2px solid #14181a; background: #fff; color: #14181a; font-weight: 700; font-size: 17px; line-height: 1; box-shadow: 0 0 0 2px #fff, 0 3px 8px #0006; }
-.map .site::before { content: ""; position: absolute; inset: -8px; } /* a 44px target */
-.map .site::after { content: ""; position: absolute; left: 50%; bottom: -11px; width: 3px; height: 9px; margin-left: -1.5px; background: #14181a; box-shadow: 0 0 0 1px #fff; }
-.map .site.inside_order { background: #b3122e; border-color: #b3122e; color: #fff; }
-.map .site.inside_alert { background: #ffc53d; }
-.map .site.unknown { background: #14181a; color: #fff; }
-.map .site.unknown span { position: absolute; top: -9px; right: -9px; width: 17px; height: 17px; border-radius: 50%; border: 2px solid #14181a; background: #fff; color: #14181a; font-size: 12px; line-height: 13px; }
-.map .site:focus-visible, .map .maplibregl-canvas:focus-visible { outline: 3px solid #2b7de0; outline-offset: 2px; }
+.mark { width: 24px; height: 24px; border-radius: 50%; border: 5px solid #fff; background: #0a5bc4; box-shadow: 0 0 0 2px #0a5bc4, 0 3px 8px #0006; pointer-events: none; }
+.mark.saved { width: 20px; height: 20px; border: 4px solid #0a5bc4; background: #fff; box-shadow: 0 0 0 2px #fff, 0 2px 6px #0006; }
+.map .site { width: 34px; height: 34px; min-height: 0; padding: 0; border-radius: 12px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 650; line-height: 1; box-shadow: inset 0 0 0 2px var(--ink), 0 0 0 2.5px #fff, 0 4px 12px #15181c66; }
+.map .site::before { content: ""; position: absolute; inset: -5px; } /* a 44px target */
+.map .site.inside_order { background: var(--order); color: #fff; box-shadow: 0 0 0 2.5px #fff, 0 4px 12px #15181c66; }
+.map .site.inside_alert { background: var(--alert); box-shadow: 0 0 0 2.5px #fff, 0 4px 12px #15181c66; }
+.map .site.unknown { background: var(--ink); color: #fff; }
+.map .site.unknown span { position: absolute; top: -9px; right: -9px; width: 17px; height: 17px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; color: var(--ink); font-size: 12px; line-height: 13px; }
+.map .site:focus-visible, .map .maplibregl-canvas:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .map .maplibregl-canvas:focus-visible { outline-offset: -3px; }
 
 .map .maplibregl-popup { z-index: 5; }
-.map .maplibregl-popup-content { font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink); padding: 12px 44px 12px 14px; border-radius: 8px; max-height: max(120px, calc(100cqh - 40px)); overflow: auto; }
+.map .maplibregl-popup-content { font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink); padding: 14px 48px 16px 16px; border-radius: 22px; box-shadow: var(--float); max-height: max(120px, calc(100cqh - 40px)); overflow: auto; }
 .map .maplibregl-popup-content p { margin: 4px 0 8px; }
-.map .maplibregl-popup-content button:not(.maplibregl-popup-close-button) { display: block; width: 100%; margin-top: 6px; text-align: left; }
-.map .maplibregl-popup-content a { display: block; padding: 8px 0 0; }
-.map .maplibregl-popup-close-button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; font-size: 24px; }
-.map .maplibregl-ctrl-bottom-right { bottom: 26px; }
+.map .maplibregl-popup-content button:not(.maplibregl-popup-close-button) { width: 100%; justify-content: flex-start; margin-top: 6px; padding: 8px 14px; font-size: 14px; text-align: left; }
+.map .maplibregl-popup-content a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-weight: 550; }
+.map .maplibregl-popup-content a::after {
+  content: ""; width: 16px; height: 16px; background: currentColor;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M8 16l8-8M9.5 8H16v6.5'/></svg>") center / contain no-repeat;
+}
+.map .maplibregl-popup-close-button { top: 4px; right: 4px; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 22px; background: none; font-size: 22px; font-weight: 400; }
 .map-still { position: absolute; top: 0; left: 0; }
-.map-top:has([open]) { z-index: 3; } /* an open list is over the legend */
+
+@media (min-width: 801px) and (max-width: 1059px) {
+  .map-top { top: 120px; }
+  .map-tools { top: 128px; }
+  .map-fallback { top: 120px; }
+  .map-card { max-height: calc(100cqh - var(--under) - 144px); }
+}
+
 @container (max-height: 440px) {
   /* Too short a map to hang a popup off a point: it is docked instead, above the credit. */
-  .map .maplibregl-popup { flex-direction: column; top: auto; bottom: 38px; left: 8px; right: 8px; transform: none !important; max-width: none !important; }
+  .map .maplibregl-popup { flex-direction: column; top: auto; bottom: 38px; left: calc(var(--left) + 8px); right: 8px; transform: none !important; max-width: none !important; }
   .map .maplibregl-popup-tip { display: none; }
   .map .maplibregl-popup-content { max-height: calc(100cqh - 46px); }
-  .map-list { max-height: max(90px, calc(100cqh - 100px)); }
-  /* A note goes beside the records button, not below it, where it would lie on the records. */
-  .map-top { flex-direction: row; flex-wrap: wrap; }
-  .map-note { flex: 1 1 140px; min-width: 0; padding: 4px 8px; font-size: 12px; line-height: 1.25; }
-  .map-legend ul { grid-template-columns: auto auto; }
 }
 
 @media (max-width: 800px) {
-  .map-credit { font-size: 10px; line-height: 1.4; }
-  .map .maplibregl-ctrl-bottom-right { bottom: 34px; }
+  .map-top { top: 106px; right: 14px; left: 14px; }
+  .map-tools { top: 108px; right: 14px; }
+  .map-card { max-height: calc(100cqh - var(--under) - 116px); }
+  .map-fallback { top: 106px; right: 8px; bottom: calc(var(--under) + 8px); left: 8px; padding: 12px 14px; }
+  .map-fallback ~ .map-foot { display: none; }
+  .map-foot { right: 14px; bottom: calc(var(--under) + 8px); left: 14px; }
+  .map .short-credit { display: block; min-height: 0; position: relative; padding: 3px 8px; border-radius: 10px; background: #fbfcfae0; color: #3c434b; font-size: 10px; font-weight: 400; line-height: 1.3; text-align: left; }
+  .map .short-credit::before { content: ""; position: absolute; inset: -6px; }
+  .map-credit { display: none; font-size: 10px; text-align: right; }
+  .map-credit.all { display: block; }
+  .app.home .map-foot { align-items: flex-start; }
+  /* Docked above the sheet: there is no room to hang it off a point. */
+  .map .maplibregl-popup { flex-direction: column; top: auto; bottom: calc(var(--under) + 8px); left: 8px; right: 8px; transform: none !important; max-width: none !important; }
+  .map .maplibregl-popup-tip { display: none; }
+  .map .maplibregl-popup-content { max-height: calc(100cqh - var(--under) - 120px); }
+  /* The strip is for looking: its controls come with the larger map. */
+  .app:not(.big) :is(.map-tools, .maplibregl-ctrl-bottom-right, .maplibregl-popup) { display: none; }
+  .app.big .map .maplibregl-ctrl-bottom-right { bottom: calc(var(--under) + 48px); }
 }

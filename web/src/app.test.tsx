@@ -4,9 +4,15 @@ import { takeEvents, type Situation } from "./api";
 import { App } from "./App";
 import { changes, loadSaved } from "./saved";
 
+const shown = vi.hoisted(() => ({ focus: null as { refs: string[] } | null }));
 vi.mock("./Map", () => ({
-  FireMap: ({ onPin }: { onPin: (p: object) => void }) =>
-    <button onClick={() => onPin({ label: "your pin", lat: 49.77, lon: -119.75, exact: true })}>drop pin</button>,
+  FireMap: ({ onPin, picking, focus }: { onPin: (p: object) => void; picking?: string; focus: { refs: string[] } | null }) => {
+    shown.focus = focus;
+    return <>
+      <button onClick={() => onPin({ label: "your pin", lat: 49.77, lon: -119.75, exact: true })}>drop pin</button>
+      {picking && <p>{picking}</p>}
+    </>;
+  },
 }));
 
 const fire = { ref: "fire:1", name: "Ridge", status: "Being Held", km: 9, size: "10 ha", issuer: null, url: "https://x.ca" };
@@ -15,7 +21,8 @@ const base: Situation = {
   status: "Fire nearby", act: "", covering: "", nearest: "Ridge, 9.0 km",
   notices: ["Official records can lag."], radius_km: 50, as_of: "2026-08-14T17:00:00Z", as_of_text: "Aug 14, 2026, 10:00 B.C. time", fires: [fire], evacuations: [],
 };
-const order: Situation = { ...base, level: "inside_order", headline: "An order means leave now." };
+const order: Situation = { ...base, level: "inside_order", status: "Evacuation order", act: "Leave now.",
+  covering: "An evacuation order from Drill District covers Kelowna.", headline: "An order means leave now." };
 const burning = { type: "Feature", geometry: { type: "Point", coordinates: [-119.6, 49.8] },
   properties: { ref: "fire:1", layer: "fires", name: "Ridge", status: "Out of Control", size: "10 ha", updated: null, issuer: null, url: "https://x.ca", of_note: false } };
 const ordered = { ref: "evac:1", name: "Ridge Wildfire", status: "Order", km: 0, size: null, issuer: "Drill District", url: "https://x.ca/notice" };
@@ -73,7 +80,7 @@ test("official status comes before the model's words, and the checklist can be t
   ];
   render(<App />);
   submit("help");
-  const headline = await screen.findByText(order.headline);
+  const headline = await screen.findByRole("heading", { name: order.act });
   const words = screen.getByText("leave");
   expect(follows(headline, words)).toBe(true);
   const box = screen.getByRole("checkbox", { name: "Leave now." }) as HTMLInputElement;
@@ -120,15 +127,18 @@ test("the official line does not wait for the model, and is said once", async ()
   send({ type: "step", tool: "check_place", args: { place: "Kelowna" } });
   expect(await screen.findByText("Looking up Kelowna")).toBeTruthy();
   send({ type: "ui", ui: { type: "situation", situation: covered } });
-  const headline = await screen.findByRole("heading", { name: order.headline });
-  expect(screen.getByRole("link", { name: "Open the official notice" }).getAttribute("href")).toBe(ordered.url);
+  const headline = await screen.findByRole("heading", { name: order.act });
+  expect(screen.getByText("Evacuation order")).toBeTruthy();
+  expect(screen.getByText(order.covering)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Official notice" }).getAttribute("href")).toBe(ordered.url);
   expect(screen.getByText("Updated Aug 14, 2026, 08:10 B.C. time")).toBeTruthy();
   expect(screen.getByText(/You do not need to wait for the rest/)).toBeTruthy();
   expect(screen.getByText("Writing the answer")).toBeTruthy();
   send({ ...answer, lead: order.headline, situation: covered, text: "Use the route you are given." });
   end();
   const words = await screen.findByText("Use the route you are given.");
-  expect(screen.getAllByText(order.headline)).toHaveLength(1);
+  expect(screen.getAllByText(order.covering)).toHaveLength(1);
+  expect(screen.queryByText(order.headline)).toBeNull();
   expect(follows(headline, words)).toBe(true);
   expect(screen.queryByText(/You do not need to wait/)).toBeNull();
   expect(screen.queryByRole("list", { name: "Progress" })).toBeNull();
@@ -142,7 +152,7 @@ test("a place outside any order gets no plate and no promise", async () => {
   expect(screen.queryByText(/do not need to wait/)).toBeNull();
   expect(screen.queryByRole("link", { name: /official notice|EmergencyInfoBC$/ })?.closest("section")).toBeFalsy();
   expect(screen.getByText("Official records can lag.")).toBeTruthy();
-  expect(screen.getByText("Records from Aug 14, 2026, 10:00 B.C. time.")).toBeTruthy();
+  expect(screen.getByText("Records from Aug 14, 2026, 10:00 B.C. time")).toBeTruthy();
 });
 
 test("an offer to build a board leads there", async () => {
@@ -156,10 +166,12 @@ test("an offer to build a board leads there", async () => {
 test("a layer that could not be loaded is said to be unavailable, never counted", async () => {
   render(<App />);
   await screen.findByText(/fires are invented/);
-  const now = screen.getByRole("heading", { name: "On the map now" }).closest("section")!;
-  expect(now.textContent).toContain("1 active fire, 1 of them out of control.");
+  const now = screen.getByRole("region", { name: "On the map now" });
   expect(now.textContent).toContain("Evacuation records are unavailable");
-  expect(now.textContent).not.toMatch(/\d+ (evacuation order|alert)/);
+  for (const name of ["Unavailable Evacuation orders", "Unavailable Evacuation alerts"])
+    expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "1 Fire, 1 out of control" }));
+  expect(shown.focus?.refs).toEqual(["fire:1"]);
 });
 
 test("places saved before this page still open", async () => {
@@ -178,10 +190,64 @@ test("on a phone the checklist and the larger map wait behind a button", async (
   submit("help");
   await screen.findByText("leave");
   expect(screen.queryByRole("checkbox")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "See what to do" }));
+  fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
   expect(screen.getByRole("checkbox", { name: "Leave now." })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "See what to do" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Checklist" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Larger map" }));
   fireEvent.click(screen.getByText("drop pin"));
   expect(screen.getByRole("button", { name: "Larger map" }).getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a later turn about the same order is one slim line", async () => {
+  const covered = { ...order, evacuations: [ordered] };
+  events = [{ ...answer, situation: covered }];
+  render(<App />);
+  submit("Kelowna?");
+  await screen.findByRole("heading", { name: order.act });
+  submit("And now?");
+  await waitFor(() => expect(screen.getAllByRole("link", { name: "Official notice" })).toHaveLength(2));
+  expect(screen.getAllByRole("heading", { name: order.act })).toHaveLength(1);
+  expect(screen.getAllByText(order.covering)).toHaveLength(1);
+});
+
+test("a new question stops the answer, clears the talk and starts a new session", async () => {
+  let sent!: AbortSignal;
+  const sessions: string[] = [];
+  const answers = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path !== "/api/ask") return answers(path, init);
+    sessions.push(JSON.parse(init!.body as string).session);
+    sent = init!.signal!;
+    return new Response(new ReadableStream({ start() {} }));
+  }));
+  render(<App />);
+  expect(screen.queryByRole("button", { name: "Start a new question" })).toBeNull();
+  submit("Is Kelowna all right?");
+  await waitFor(() => expect(sessions).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "Start a new question" }));
+  expect(sent.aborted).toBe(true);
+  expect(screen.queryByText("Is Kelowna all right?")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Ask about any place in B.C." })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("textbox"));
+  submit("Again");
+  await waitFor(() => expect(sessions).toHaveLength(2));
+  expect(sessions[1]).not.toBe(sessions[0]);
+});
+
+test("drop a pin says where to click until it is cancelled or used", async () => {
+  render(<App />);
+  const tool = screen.getByRole("button", { name: "Drop a pin" });
+  const note = () => screen.queryByText("Click the spot on the map to check it.");
+  fireEvent.click(tool);
+  expect(note()).toBeTruthy();
+  expect(tool.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(note()).toBeNull();
+  fireEvent.click(tool);
+  fireEvent.click(tool);
+  expect(note()).toBeNull();
+  fireEvent.click(tool);
+  fireEvent.click(screen.getByText("drop pin"));
+  expect(note()).toBeNull();
+  expect(await screen.findByRole("heading", { name: base.headline })).toBeTruthy();
 });
