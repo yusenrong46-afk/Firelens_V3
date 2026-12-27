@@ -124,4 +124,10 @@ screen, so they see an IP address and roughly where it is looking, but no page a
 [`evals/make_drills.py`](evals/make_drills.py). Checklist steps are FireLens's own wording with links to official
 sources; no agency has reviewed them.
 
+## Licence
+
+FireLens's own code and writing are under the [MIT licence](LICENSE). The official records, map data and the map
+images made from them keep their owners' terms, listed under [Data](#data). The film is made with Remotion, which has
+[its own licence](video/README.md).
+
 Built with AI coding agents under human direction.
