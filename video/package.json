@@ -1,0 +1,28 @@
+{
+  "name": "firelens-film",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "voice": "node scripts/voice.mjs github.json public/voice",
+    "render": "remotion render src/index.ts github out/firelens.mp4",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/libre-franklin": "6.0.1",
+    "@fontsource/ibm-plex-mono": "6.0.1",
+    "@remotion/bundler": "4.0.551",
+    "@remotion/cli": "4.0.551",
+    "@remotion/renderer": "4.0.551",
+    "kokoro-js": "1.2.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "typescript": "5.9.3"
+  }
+}

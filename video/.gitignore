@@ -1,0 +1,5 @@
+public/voice/*.wav
+public/app/*.jpg
+public/map/*.jpg
+public/map/*.png
+out/

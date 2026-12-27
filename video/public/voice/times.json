@@ -1,0 +1,22 @@
+{
+ "ask/0": {
+  "file": "0a0123ea90b5.wav",
+  "seconds": 3.425
+ },
+ "ask/1": {
+  "file": "5f6accd87c22.wav",
+  "seconds": 2.85
+ },
+ "answer/0": {
+  "file": "ccff2038bceb.wav",
+  "seconds": 5.375
+ },
+ "answer/1": {
+  "file": "08f835b6d6d0.wav",
+  "seconds": 4.375
+ },
+ "answer/2": {
+  "file": "0b4666210e1c.wav",
+  "seconds": 6.125
+ }
+}

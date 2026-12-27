@@ -1,0 +1,12 @@
+{
+  "title": "FireLens in 90 seconds",
+  "scenes": [
+    { "id": "ask", "who": "person", "lines": [
+      { "text": "Imagine a wildfire in the hills above your town." },
+      { "text": "You want to know one thing: should I be worried?" } ] },
+    { "id": "answer", "who": "person", "lines": [
+      { "text": "FireLens is a wildfire map for B.C. that answers questions.", "say": "FireLens is a wildfire map for British Columbia that answers questions." },
+      { "text": "It checks the official records, and tells you what they say about your place.", "who": "code" },
+      { "text": "In this drill, an evacuation order covers Peachland. So the first words are: leave now.", "who": "code" } ] }
+  ]
+}

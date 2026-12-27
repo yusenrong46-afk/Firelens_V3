@@ -9,7 +9,7 @@
     "api/index.py": {
       "maxDuration": 150,
       "includeFiles": "vercel.json",
-      "excludeFiles": "{web/**,evals/**,docs/**,server/tests/**,.github/**,**/__pycache__/**}"
+      "excludeFiles": "{web/**,video/**,evals/**,docs/**,server/tests/**,.github/**,**/__pycache__/**}"
     }
   },
   "rewrites": [
