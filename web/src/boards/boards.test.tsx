@@ -1,4 +1,5 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { BoardView, Level, Near, Preview, Question, SiteView, Situation } from "../api";
 import { Boards } from "./Boards";
@@ -7,9 +8,13 @@ import { news, offView, ordered } from "./lib";
 // What is only for paper is in the page too, hidden.
 configure({ defaultIgnore: "script, style, [hidden] *" });
 
+type Pinned = { sites: { id: string; n: number; name: string }[]; onSite?: (id: string) => void; onView?: (hidden: string[]) => void; children?: ReactNode };
 vi.mock("../Map", () => ({
-  FireMap: ({ sites, onSite }: { sites: { id: string; n: number; name: string }[]; onSite?: (id: string) => void }) =>
-    <div>{sites.map((s) => <button key={s.id} onClick={() => onSite?.(s.id)}>pin {s.n} {s.name}</button>)}</div>,
+  FireMap: ({ sites, onSite, onView, children }: Pinned) => <div>
+    {sites.map((s) => <button key={s.id} onClick={() => onSite?.(s.id)}>pin {s.n} {s.name}</button>)}
+    <button onClick={() => onView?.(sites.map((s) => s.id))}>pan away</button>
+    {children}
+  </div>,
 }));
 
 const WORDS: Record<Level, [string, string]> = {
@@ -119,10 +124,15 @@ test("buildings off the map are named by number, or counted", () => {
     "6 is off this view.", "5 and 6 are off this view.", "4, 5 and 6 are off this view.", "7 buildings are off this view."]);
 });
 
-test("the list, the table and the map number buildings the same way", async () => {
+/** Focus moves in an effect, which may run just after what it follows is on screen. */
+const focusOn = (find: () => Element) => waitFor(() => expect(document.activeElement).toBe(find()));
+
+const listed = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((li) => li.textContent);
+
+test("the cards, the rows and the map number buildings the same way", async () => {
   await openBoard();
-  const rows = screen.getAllByRole("row").slice(1);
-  expect(rows.map((r) => r.textContent)).toEqual([expect.stringContaining("1Lakeview Apartments"), expect.stringContaining("2Harbour Cabins")]);
+  expect(listed("Buildings under an order or alert")).toEqual([expect.stringContaining("1Lakeview Apartments")]);
+  expect(listed("Other buildings")).toEqual([expect.stringContaining("2Harbour Cabins")]);
   expect(screen.getByRole("button", { name: "pin 1 Lakeview Apartments" })).toBeTruthy();
   click("pin 2 Harbour Cabins");
   expect(document.activeElement?.textContent).toBe("Harbour Cabins");
@@ -185,7 +195,7 @@ test("a question is answered by an offered place or a typed address, with nothin
   type("Address of Far Cabin", "1435 Water St, Kelowna");
   click("Continue");
   await screen.findByRole("button", { name: "Save board" });
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Check your board before it is saved" }));
+  await focusOn(() => screen.getByRole("heading", { name: "Check your board before it is saved" }));
   expect(sent("POST /api/build/d1/answer")[0]!.body).toEqual({ choices: { "Mill Street Lofts": offered[1], "Far Cabin": "1435 Water St, Kelowna" } });
 });
 
@@ -220,7 +230,7 @@ test("without the assistant, buildings are added one by one and saved only at th
   click("Add building");
   fireEvent.click(await screen.findByRole("button", { name: candidates[0]!.label }));
   await screen.findByRole("heading", { name: "1 building" });
-  expect(document.activeElement).toBe(screen.getByLabelText("Building name")); // ready for the next one
+  await focusOn(() => screen.getByLabelText("Building name")); // ready for the next one
   expect(sent("POST /api/boards")).toHaveLength(0);
   click("Save board");
   await waitFor(() => expect(sent("POST /api/boards")[0]?.body).toEqual({ title: "My buildings", ops: [
@@ -257,17 +267,16 @@ test("a typed change is listed before it is applied, can be undone, and keeps it
   routes["POST /api/build/d1/approve"] = () => (moved ? refuse(409, "This board has changed.") : Response.json({ id: "abc", version: 2 }));
   routes["POST /api/boards/abc/undo"] = () => Response.json({ ...boardView(), version: 3 });
   await openBoard();
-  const words = () => screen.getByLabelText("Change this board") as HTMLInputElement;
+  const words = () => screen.getByLabelText("Change this board") as HTMLTextAreaElement;
   type("Change this board", "Add our office");
   click("Update");
-  await screen.findByRole("dialog", { name: "Check this change" });
+  await focusOn(() => screen.getByRole("heading", { name: "Check this change" })); // not on anything that saves
   expect(screen.getByText("Penticton office, Sam")).toBeTruthy();
-  expect(document.activeElement).toBe(document.querySelector(".diff"));
   expect(sent("POST /api/build")[0]).toMatchObject({ auth: "Bearer sekret", body: { text: "Add our office", board: "abc", version: 1 } });
   expect(sent("POST /api/build/d1/approve")).toHaveLength(0);
   click("Apply change");
   await screen.findByText(/Someone else changed this board/);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "Check this change" })).toBeNull();
   expect(words().value).toBe("Add our office");
   moved = false;
   click("Update");
@@ -277,6 +286,42 @@ test("a typed change is listed before it is applied, can be undone, and keeps it
   click("Undo");
   await screen.findByText("Undone.");
   expect(sent("POST /api/boards/abc/undo")[0]!.body).toEqual({ version: 1 });
+});
+
+test("a change can be corrected in words, and left without saving anything", async () => {
+  routes["POST /api/build"] = () => sse(preview());
+  routes["POST /api/build/d1/answer"] = () => sse({
+    ...preview("pv2"), changes: ["Change: Lakeview Apartments, looked after by Priya, was Dana", "Remove task: Call tenants, at Lakeview Apartments"] });
+  await openBoard();
+  for (const leave of [() => click("Cancel"), () => click("Back to Okanagan Property Care"), () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })]) {
+    type("Change this board", "Priya looks after Lakeview");
+    click("Update");
+    await focusOn(() => screen.getByRole("heading", { name: "Check this change" }));
+    leave();
+    expect(screen.queryByRole("heading", { name: "Check this change" })).toBeNull();
+    await focusOn(() => screen.getByLabelText("Change this board"));
+  }
+  click("Update");
+  await screen.findByRole("heading", { name: "Check this change" });
+  type("Say what else to change", "And drop the call");
+  click("Update");
+  expect(await screen.findByText("Looked after by Priya, was Dana")).toBeTruthy(); // the server's words, set over two lines
+  expect(screen.getByText("Remove task: Call tenants")).toBeTruthy();
+  expect(sent("POST /api/build/d1/answer")[0]!.body).toEqual({ text: "And drop the call" });
+  expect(sent("POST /api/build/d1/approve")).toHaveLength(0);
+});
+
+test("buildings out of sight are named on the map, with a way back to them", async () => {
+  await openBoard();
+  expect(screen.queryByRole("button", { name: /off this view/ })).toBeNull();
+  click("pan away");
+  expect(screen.getByRole("button", { name: "1 and 2 are off this view. Show all" })).toBeTruthy();
+});
+
+test("a draft thrown away leaves the focus in the description", async () => {
+  await draftFrom(preview());
+  click("Discard");
+  expect(document.activeElement).toBe(screen.getByLabelText(/Your buildings, their addresses/));
 });
 
 test("a tick shows at once and is put back if it cannot be saved", async () => {
@@ -298,7 +343,7 @@ test("a view link can read everything and change nothing", async () => {
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
   click("Lakeview Apartments");
-  expect(screen.getByText("Headline for inside_order.")).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Leave now." })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Save|Remove/ })).toBeNull();
 });
 
@@ -319,17 +364,17 @@ test("unavailable evacuation records are said to be unavailable, never read as n
   expect(document.body.textContent).not.toMatch(/No order or alert|Records from/);
 });
 
-test("a phone lists each building once, under the plates when it has one", async () => {
+test("a phone lists each building once, as a card when it has one", async () => {
   phone();
   await openBoard(boardView(["fire_nearby", "inside_order", "inside_order", "inside_order", "inside_alert", "inside_order"]));
-  const list = () => within(document.querySelector<HTMLElement>(".list")!);
-  expect(document.querySelectorAll(".plate")).toHaveLength(4);
-  expect(list().queryByText("Lakeview Apartments")).toBeNull();
-  expect(list().getByText("Orchard House")).toBeTruthy();
+  expect(listed("Buildings under an order or alert")).toHaveLength(4);
+  expect(listed("Other buildings").join()).not.toContain("Lakeview Apartments");
+  expect(listed("Other buildings").join()).toContain("Orchard House");
   click("Show all 5");
-  expect(document.querySelectorAll(".plate")).toHaveLength(5);
-  expect(document.activeElement).toBe(document.querySelectorAll(".plate-box .cover")[4]); // the one that appeared
-  expect(list().getAllByRole("listitem")).toHaveLength(1);
+  const cards = within(screen.getByRole("list", { name: "Buildings under an order or alert" })).getAllByRole("button");
+  expect(cards).toHaveLength(5);
+  expect(document.activeElement).toBe(cards[4]); // the one that appeared
+  expect(listed("Other buildings")).toHaveLength(1);
 });
 
 test("printing does not rearrange the page under the printer", async () => {
@@ -341,8 +386,7 @@ test("printing does not rearrange the page under the printer", async () => {
   await openBoard();
   print = true; // the screen query stops matching while the page is on paper
   act(() => changed());
-  expect(document.querySelector(".list")).toBeTruthy();
-  expect(document.querySelector("table.sites")).toBeNull();
+  expect(screen.getByRole("link", { name: "Your boards" })).toBeTruthy(); // still the phone's page
 });
 
 test("what changed since the last visit is said where it belongs, and drills are never compared with live records", async () => {
@@ -394,7 +438,7 @@ test("without the assistant, removing something leaves the focus beside Undo", a
   click("Remove task");
   click("Remove it");
   await screen.findByText("Removed.");
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" }));
+  await focusOn(() => screen.getByRole("button", { name: "Undo" }));
   expect(sent("POST /api/boards/abc/ops")[0]!.body.ops).toEqual([{ op: "remove_task", task: "t1" }]);
 });
 

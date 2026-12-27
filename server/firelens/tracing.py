@@ -24,7 +24,8 @@ _PRIVATE = re.compile("|".join([
     r"\bpostgres(?:ql)?://\S+",
     r"\bBearer\s+[\w.~+/=-]{8,}",
     r"[\w.+-]+@[\w-]+\.[\w.-]+",  # email
-    r"(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)",  # phone
+    r"(?<!\d)(?:\+?1[ .-]?)?(?!\d{10})\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)",  # phone
+    r"(?<!\w)\+?1?\d{10}(?!\w)",  # the same in one run of digits, which a commit's id can hold too
     r"\b[a-z]\d[a-z][ -]?\d[a-z]\d\b",  # postal code
     # a street address, as typed or as part of a place's key
     r"\b\d{1,5}[a-z]?(?:[ -][\w'.]+){0,4}?[ -](?:st|street|ave|avenue|rd|road|dr|drive|blvd|way|lane|cres|"

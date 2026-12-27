@@ -38,6 +38,7 @@ export const ICONS = {
   alert: svg(30, `<path d="M15 3 28 26.5H2z" fill="#ffc53d" stroke="#14181a" stroke-width="2.5" stroke-linejoin="round"/><path d="M13.5 11h3l-.5 8h-2zM15 20.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6z" fill="#14181a"/>`),
   // Four lines running past the edges, 8 apart, so that tiles join: the stripes must not break up.
   hatch: svg(16, `<path d="M-2 6 6-2M-2 14 14-2M2 18 18 2M10 18 18 10" stroke="#7a4b00" stroke-width="2.4" opacity=".6"/>`),
+  spot: svg(34, ""), // nothing to see: it keeps names clear of a building's number or a pin, which lie over the map
   burn: svg(12, `<circle cx="3" cy="3" r="1.3" fill="#7a2400"/><circle cx="9" cy="9" r="1.3" fill="#7a2400"/>`),
 };
 
@@ -124,6 +125,11 @@ export function recordData(features: MapData["features"], on: ReadonlySet<string
   return { pe: layer("perimeters"), ev: areas, "ev-at": signs, fi: fires, "fi-name": fires };
 }
 
+/** Where numbers and pins lie, for the names to keep clear of. */
+export const spots = (at: { lon: number; lat: number }[]): GeoJSON.Feature => ({
+  type: "Feature", properties: {}, geometry: { type: "MultiPoint", coordinates: at.map((p) => [p.lon, p.lat]) },
+});
+
 /** Where a click finds a record. */
 export const CLICKABLE = ["ev-at", "fi", "fi-name", "or-f", "al-f", "pe-f"];
 const FIRST_AREA = "pe-f", FIRST_POINT = "fi-on"; // the background goes under the first, labels under the second
@@ -173,13 +179,14 @@ const RECORDS: LayerSpecification[] = [
       "icon-allow-overlap": true, "symbol-sort-key": byStatus("Order", 1, 0),
     },
   },
+  { id: "spots", type: "symbol", source: "spots", layout: { "icon-image": "spot", "icon-allow-overlap": true } },
 ];
 
 const OUTLINE: GeoJSON.Feature = { type: "Feature", properties: {}, geometry: bc as GeoJSON.Polygon };
 
 /** Everything here is inline: no source, font or sprite to wait for. Record names use the device's own font. */
 export function firstStyle(records: ReturnType<typeof recordData>): StyleSpecification {
-  const sources: Record<string, SourceSpecification> = { bc: { type: "geojson", data: OUTLINE } };
+  const sources: Record<string, SourceSpecification> = { bc: { type: "geojson", data: OUTLINE }, spots: { type: "geojson", data: spots([]) } };
   for (const [id, data] of Object.entries(records)) sources[id] = { type: "geojson", data };
   return {
     version: 8, sources,
@@ -263,7 +270,7 @@ const LABELS: LayerSpecification[] = [
   { id: "road-name", type: "symbol", source: "osm", "source-layer": "transportation_name", minzoom: 12.5, layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": 12, "symbol-placement": "line" }, paint: { "text-color": "#51493c", "text-halo-color": "#ffffff", "text-halo-width": 1.6 } },
   { id: "shield", type: "symbol", source: "osm", "source-layer": "transportation_name", minzoom: 7, filter: ["all", ["match", ["get", "class"], ["motorway", "trunk", "primary"], true, false], ["has", "ref"], ["<=", ["length", ["get", "ref"]], 4]], layout: { "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": 11, "symbol-placement": "line", "symbol-spacing": 420, "text-rotation-alignment": "viewport" }, paint: { "text-color": "#6b4a12", "text-halo-color": "#ffe9b8", "text-halo-width": 3 } },
   { id: "village", type: "symbol", source: "osm", "source-layer": "place", minzoom: 9, filter: cls("village", "hamlet", "suburb"), layout: { "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": lin(9, 11.5, 13, 15), "text-max-width": 8, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": "#37413f", "text-halo-color": "#f7f5ec", "text-halo-width": 1.6 } },
-  { id: "town-name", type: "symbol", source: "osm", "source-layer": "place", minzoom: 5.6, filter: cls("town"), layout: { ...around, "text-radial-offset": 1.1, "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": lin(6, 12, 10, 16.5), "text-max-width": 8, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": "#1f2a29", "text-halo-color": "#f9f7ef", "text-halo-width": 1.8 } },
+  { id: "town-name", type: "symbol", source: "osm", "source-layer": "place", minzoom: 5.6, filter: cls("town"), layout: { ...around, "text-radial-offset": 1.5, "text-field": name, "text-font": ["Noto Sans Regular"], "text-size": lin(6, 12, 10, 16.5), "text-max-width": 8, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": "#1f2a29", "text-halo-color": "#f9f7ef", "text-halo-width": 1.8 } },
   { id: "city", type: "symbol", source: "osm", "source-layer": "place", minzoom: 4, filter: cls("city"), layout: { ...around, "text-radial-offset": 1.5, "text-field": name, "text-font": ["Noto Sans Bold"], "text-size": lin(4, 12, 7, 14.5, 11, 20), "text-max-width": 8, "symbol-sort-key": ["get", "rank"] }, paint: { "text-color": "#14181a", "text-halo-color": "#fbf9f2", "text-halo-width": 2 } },
 ];
 

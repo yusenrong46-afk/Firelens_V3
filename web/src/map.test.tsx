@@ -59,7 +59,7 @@ vi.mock("maplibre-gl", () => {
     getPitch() { return 0; }
   }
   class Marker {
-    constructor(readonly options: { element: HTMLElement }) {}
+    constructor(readonly options: { element: HTMLElement; offset?: number[] }) { if (options.offset) options.element.dataset.offset = options.offset.join(); }
     setLngLat() { return this; }
     addTo(map: Map) { map.getContainer().append(this.options.element); return this; }
     remove() { this.options.element.remove(); }
@@ -129,6 +129,21 @@ test("records are in the first style, which asks nothing of any other host", asy
   expect(order.indexOf("water")).toBeLessThan(order.indexOf("pe-f"));
   expect(order.indexOf("city")).toBeLessThan(order.indexOf("fi-on"));
   expect(map.sources.terrain).toBeUndefined();
+});
+
+test("town names keep clear of numbers, saved places and the pin", async () => {
+  const at = (lat: number, lon: number) => ({ key: `${lat}`, label: "Here", lat, lon, exact: false });
+  const { map } = await mapped({
+    sites: [{ id: "a", n: 1, name: "Lakeview", lat: 49.7, lon: -119.7, level: "inside_order" }], saved: [at(50.2, -119.2)], pin: at(49.8, -119.4),
+  });
+  expect(map.sources.spots.data.geometry.coordinates).toEqual([[-119.7, 49.7], [-119.2, 50.2], [-119.4, 49.8]]);
+});
+
+test("buildings that share a town's centre are set side by side", async () => {
+  const site = (n: number, lat: number) => ({ id: `${n}`, n, name: `B${n}`, lat, lon: -119.7, level: "inside_order" as const });
+  await mapped({ sites: [site(1, 49.7), site(2, 49.7), site(3, 50.2), site(4, 49.7), site(5, 49.7)] });
+  const offsets = screen.getAllByRole("button", { name: /inside an evacuation order/ }).map((e) => e.dataset.offset);
+  expect(offsets).toEqual(["0,0", "25,0", "0,0", "50,0", "0,25"]);
 });
 
 test("until the records are on the map it says they are not", async () => {

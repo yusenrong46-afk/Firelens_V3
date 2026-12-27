@@ -3,14 +3,14 @@
  * them if its hosts answer. Where no map can be drawn, the same records are listed instead.
  */
 import type * as MapLibre from "maplibre-gl";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./map.css";
 import type { FeatureProps, MapData, Place } from "./api";
-import { addBackground, CLICKABLE, firstStyle, fonts, ICONS, rasterise, recordData, TERRAIN } from "./mapStyle";
+import { addBackground, CLICKABLE, firstStyle, fonts, ICONS, rasterise, recordData, spots, TERRAIN } from "./mapStyle";
 import { Icon } from "./icons";
 import type { Cover } from "./ui";
 
-export type Focus = { refs: string[]; at?: Place; km?: number; n: number };
+export type Focus = { refs: string[]; at?: Place; km?: number; n: number; province?: boolean; also?: [number, number][] };
 export type Site = { id: string; n: number; name: string; lat: number; lon: number; level: string };
 type Props = {
   data: MapData | null; focus: Focus | null; pin: Place | null; saved: Place[];
@@ -26,6 +26,8 @@ type Props = {
   onTap?: () => void;
   /** Whether the map could not be drawn. */
   onBroken?: (broken: boolean) => void;
+  /** A control of the page's own, at the foot of the map with the credit. */
+  children?: ReactNode;
 };
 type Gl = { ml: typeof MapLibre; map: MapLibre.Map };
 type Official = MapData["features"][number];
@@ -77,10 +79,10 @@ function extent(at: number[][]): Box | null {
 }
 
 function focusBox(focus: Focus, data: MapData | null): Box | null {
-  let at: number[][] = [];
+  let at: number[][] = focus.also ?? [];
   if (focus.at) {
     const dy = (focus.km ?? 25) / 111.32, dx = dy / Math.cos((focus.at.lat * Math.PI) / 180);
-    at = [[focus.at.lon - dx, focus.at.lat - dy], [focus.at.lon + dx, focus.at.lat + dy]];
+    at = at.concat([[focus.at.lon - dx, focus.at.lat - dy], [focus.at.lon + dx, focus.at.lat + dy]]);
   }
   for (const f of data?.features ?? []) if (focus.refs.includes(f.properties.ref)) at = at.concat(positions(f.geometry));
   return extent(at);
@@ -386,15 +388,25 @@ export function FireMap(props: Props) {
     return () => marks.forEach((m) => m.remove());
   }, [made, pin, saved, focus]);
 
+  useEffect(() => {
+    const at = pin ?? focus?.at;
+    gl.current?.map.getSource<MapLibre.GeoJSONSource>("spots")?.setData(spots([...(sites ?? []), ...saved, ...(at ? [at] : [])]));
+  }, [made, styles, sites, saved, pin, focus]);
+
   const numbered = JSON.stringify(sites ?? []); // a new array of the same sites must not steal keyboard focus
   useEffect(() => {
     const view = gl.current;
     if (!view) return;
+    const met = new Map<string, number>();
     const marks = (sites ?? []).map((site) => {
+      // Buildings known only by their town share its centre: each is set beside the last, so that all can be read.
+      const spot = `${site.lon},${site.lat}`, nth = met.get(spot) ?? 0;
+      met.set(spot, nth + 1);
       const element = document.createElement("button");
       element.type = "button";
       element.className = `site ${site.level}`;
       element.textContent = String(site.n);
+      element.style.zIndex = String(1000 - site.n); // the most urgent lies on top
       if (site.level === "unknown") { // a mark that reads without colour
         const mark = element.appendChild(document.createElement("span"));
         mark.textContent = "?";
@@ -402,7 +414,7 @@ export function FireMap(props: Props) {
       }
       element.setAttribute("aria-label", `${site.n}: ${site.name}${SITE_STATUS[site.level] ?? ""}`);
       element.onclick = (e) => { e.stopPropagation(); latest.current.onSite?.(site.id); }; // not a pin as well
-      return new view.ml.Marker({ element }).setLngLat([site.lon, site.lat]).addTo(view.map);
+      return new view.ml.Marker({ element, offset: [(nth % 3) * 25, Math.floor(nth / 3) * 25] }).setLngLat([site.lon, site.lat]).addTo(view.map);
     });
     return () => marks.forEach((m) => m.remove());
   }, [made, numbered]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -410,7 +422,8 @@ export function FireMap(props: Props) {
   useEffect(() => { // a new focus moves the map, once; a focus on nothing shows all the sites again
     const map = gl.current?.map;
     if (!map || !focus || flown.current === focus.n) return;
-    const around = focusBox(focus, latest.current.data) ?? extent((latest.current.sites ?? []).map((s) => [s.lon, s.lat]));
+    const around = focus.province ? PROVINCE
+      : focusBox(focus, latest.current.data) ?? extent((latest.current.sites ?? []).map((s) => [s.lon, s.lat]));
     if (around) { flown.current = focus.n; aim(map, around); }
   }, [made, focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -529,6 +542,7 @@ export function FireMap(props: Props) {
           © <a href="https://openmaptiles.org/" {...LINK}>OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright" {...LINK}>OpenStreetMap contributors</a>.{" "}
           B.C. data: <a href="https://www2.gov.bc.ca/gov/content?id=A519A56BC2BF44E4A008B33FCF527F61" {...LINK}>Open Government Licence – B.C.</a>
         </p>
+        {props.children}
       </div>
     </div>
   );

@@ -2,16 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  approveBuild, build as askBuild, changeBoard, getBoard, getHealth, getMap, undoBoard,
+  answerBuild, approveBuild, build as askBuild, changeBoard, getBoard, getHealth, getMap, undoBoard,
   type ApiError, type BoardView, type Health, type MapData, type Op, type Preview, type Site, type Task,
 } from "../api";
-import { Drill, Num, Plate, Prompt, Sheet, Tag, Top, useCopy, EMERGENCY_INFO } from "../ui";
+import { Checklist } from "../cards";
+import { Icon } from "../icons";
+import { Drill, Num, Prompt, Sheet, SIGN, useCopy } from "../ui";
+import { Change } from "./change";
 import { Unavailable } from "./draft";
 import {
-  evacuationsDown, forgetBoard, hideKey, keepBoard, lastSeen, myBoards, news, ordered, problems, see, shortTime, urgent, urgentRefs, type Seen,
+  evacuationsDown, forgetBoard, hideKey, keepBoard, lastSeen, marks, myBoards, news, problems, ranked, see, shortTime, urgent, urgentRefs, where, type Seen,
 } from "./lib";
-import { MapPane, Steps, useBuild, useNarrow } from "./pieces";
-import { AddSiteSheet, ChangeSheet, LinkText, Message, PersonSheet, ShareSheet, SiteSheet, StepList, TaskSheet, TitleSheet } from "./sheets";
+import { Row, Steps, useBuild, useNarrow } from "./pieces";
+import { Foot, Shell } from "./shell";
+import { AddSiteSheet, LinkText, Message, PersonSheet, ShareSheet, SiteSheet, TaskSheet, TitleSheet } from "./sheets";
 
 const REFRESH_MS = 300_000;
 const MOVED = "Someone else changed this board, so that was not saved. It has been loaded again: check it, then try again.";
@@ -74,7 +78,7 @@ function useBoard(id: string, token: string) {
 export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
   id: string; token: string; fresh: boolean; onFreshSeen: () => void; onDeleted: (title: string) => void;
 }) {
-  const narrow = useNarrow();
+  const phone = useNarrow();
   const { view, data, gone, setGone, down, loaded, load, write, latest, since } = useBoard(id, token);
   const [health, setHealth] = useState<Health | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
@@ -83,30 +87,37 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
   const [all, setAll] = useState(false);
   const [words, setWords] = useState("");
   const [asked, setAsked] = useState("");
+  const [more, setMore] = useState(""); // a correction to the change on screen
+  const [applying, setApplying] = useState(false);
   const change = useBuild();
   const viewToken = useRef("");
   const bar = useRef<HTMLDivElement>(null);
   // Bumped when what had the focus is gone or disabled: it goes to the change box, or the first button beside it.
   const [home, setHome] = useState(0);
-  useEffect(() => { if (home) (bar.current?.querySelector("input") ?? bar.current?.querySelector("button"))?.focus(); }, [home]);
+  useEffect(() => { if (home) (bar.current?.querySelector("textarea") ?? bar.current?.querySelector("button"))?.focus(); }, [home]);
   const edit = view?.role === "edit";
   useEffect(() => { getHealth().then(setHealth, () => {}); }, []);
+  useEffect(() => { setMore(""); }, [change.shown]);
   useEffect(() => { // printing from the browser's own menu
     window.addEventListener("beforeprint", hideKey);
     return () => window.removeEventListener("beforeprint", hideKey);
   }, []);
 
-  if (gone) return <Missing id={id} />;
-  if (!view) return <Waiting down={down} retry={load} />;
+  // One shell for loading, missing and loaded: the map stays where it is between them.
+  if (gone || !view) return (
+    <Shell name="board" data={data} source={view?.source}>
+      {gone ? <Missing id={id} /> : <Waiting down={down} retry={load} />}
+    </Shell>
+  );
 
-  const sites = ordered(view.board.sites, view.sites);
+  const sites = ranked(view.board.sites, view.sites);
+  type Building = (typeof sites)[number];
   const number = new Map(sites.map((s, i) => [s.id, i + 1]));
-  const situation = (s: Site) => view.sites[s.id]!.situation;
   const person = (ref: string | null) => view.board.people.find((p) => p.id === ref)?.name;
-  const noteFor = (s: Site) => news(since[s.id], situation(s));
+  const noteFor = (s: Building) => news(since[s.id], s.situation);
   const records = problems(view.sites);
   const evacDown = evacuationsDown(records);
-  const inside = sites.filter((s) => urgent(situation(s).level));
+  const inside = sites.filter((s) => urgent(s.situation.level));
   const summary = view.board.blocks.some((b) => b.type === "summary");
   const plated = !summary ? [] : all ? inside : inside.slice(0, 4);
   const close = () => setOpen(null);
@@ -155,6 +166,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
     if (failed?.status === 409) { await load(); change.setError(MOVED); }
   };
   const apply = async (preview: Preview) => {
+    setApplying(true);
     try {
       await approveBuild(preview);
     } catch (e) {
@@ -166,7 +178,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
         return setNotice({ text: MOVED });
       }
       return change.setError(failed.message);
-    }
+    } finally { setApplying(false); }
     cancel(); setWords("");
     await load();
     setNotice({ text: "Changed.", undo: true });
@@ -177,230 +189,210 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
     row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
     row?.querySelector("button")?.focus({ preventScroll: true });
   };
-  const name = (s: Site) => <button type="button" className="name" onClick={() => setOpen({ kind: "site", id: s.id })}>{s.name}</button>;
+  const openSite = (site: string) => setOpen({ kind: "site", id: site });
+  const share = () => setOpen({ kind: "share" });
+  const message = () => setOpen({ kind: "message" });
+  const print = () => { hideKey(); window.print(); };
+  const addSite = () => setOpen({ kind: "add-site" });
 
-  const pane = view.board.blocks.some((b) => b.type === "map") && (
-    <MapPane data={data} onSite={showSite} near={urgentRefs(sites.map((s) => view.sites[s.id]!))} sites={sites.map((s, i) => ({
-      id: s.id, n: i + 1, name: s.name, lat: s.spot.lat, lon: s.spot.lon, level: situation(s).level }))} />
-  );
-
-  const plates = (plated.length > 0) && (
-    <div className="plates" key="summary">
-      {plated.map((s, i) => (
-        <div key={s.id} className="plate-box" id={narrow ? `row-${s.id}` : undefined}>
-          <Plate level={situation(s).level} word={situation(s).status} title={s.name}>
-            <p>{[situation(s).act, noteFor(s)].filter(Boolean).join(" ")}</p>
-          </Plate>
-          <button type="button" className="cover" autoFocus={all && i === 4} aria-label={`Open ${s.name}`} onClick={() => setOpen({ kind: "site", id: s.id })} />
-        </div>
-      ))}
-      {inside.length > plated.length && <button type="button" className="all" onClick={() => setAll(true)}>Show all {inside.length}</button>}
+  const cards = plated.length > 0 && (
+    <div key="summary" className="urgent">
+      <ul aria-label="Buildings under an order or alert">
+        {plated.map((s, i) => (
+          <li key={s.id} id={`row-${s.id}`} className={s.situation.level}>
+            <p className="word"><Icon name={SIGN[s.situation.level]} size={18} weight={2} />{s.situation.status}</p>
+            <Num n={number.get(s.id)!} />
+            <h2><button type="button" className="bare stretch" autoFocus={all && i === 4} onClick={() => openSite(s.id)}>{s.name}</button></h2>
+            <p>{[s.situation.act, noteFor(s)].filter(Boolean).join(" ")}</p>
+            <p>{[where(s.spot), s.detail].filter(Boolean).join(", ")}. {person(s.person) ?? "Nobody assigned"}</p>
+          </li>
+        ))}
+      </ul>
+      {inside.length > plated.length && <button type="button" onClick={() => setAll(true)}>Show all {inside.length}</button>}
     </div>
   );
 
-  const table = () => (
-    <table className="sites">
-      <thead><tr><th>Building</th><th>Official status</th><th>Looked after by</th></tr></thead>
-      <tbody>
-        {sites.map((s) => (
-          <tr key={s.id} id={`row-${s.id}`}>
-            <th scope="row">
-              <div className="cell">
-                <Num n={number.get(s.id)!} level={situation(s).level} />
-                <div>{name(s)}<span className="soft">{[s.spot.label, s.detail].filter(Boolean).join(", ")}</span></div>
-              </div>
-            </th>
-            <td>
-              <Tag of={situation(s)} /><br />
-              <span className="soft">{situation(s).nearest}</span>
-              {noteFor(s) && !plated.includes(s) && <span className="news">{noteFor(s)}</span>}
-            </td>
-            <td>{person(s.person) ?? "Nobody"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-
-  // On a phone a building shown as a plate is not listed again.
-  const list = () => (
-    <ul className="list">
-      {sites.filter((s) => !plated.includes(s)).map((s) => (
-        <li key={s.id} id={`row-${s.id}`}>
-          <Num n={number.get(s.id)!} level={situation(s).level} />
-          <div>
-            {name(s)}
-            <span className="soft">{situation(s).status}. {situation(s).nearest}</span>
-            {noteFor(s) && <span className="news">{noteFor(s)}</span>}
-          </div>
-          <span className="soft who">{person(s.person)}</span>
-        </li>
+  // A building shown as a card is not listed again.
+  const others = sites.filter((s) => !plated.includes(s));
+  const rows = (
+    <ul className="card rows sites" aria-label={plated.length ? "Other buildings" : "Buildings"}>
+      {others.map((s) => (
+        <Row key={s.id} id={`row-${s.id}`} n={number.get(s.id)!} of={s.situation}>
+          <button type="button" className="bare stretch" onClick={() => openSite(s.id)}>{s.name}</button>
+          <span className="soft">{where(s.spot)}, {person(s.person) ?? "nobody assigned"}</span>
+          {noteFor(s) && <span className="news">{noteFor(s)}</span>}
+        </Row>
       ))}
     </ul>
   );
 
-  const tasks = (
-    <section key="tasks" className="tasks">
-      <header>
-        <h2>To do</h2>
-        {edit && <button type="button" className="quiet" onClick={() => setOpen({ kind: "task" })}>Add a task</button>}
-      </header>
-      {!view.board.tasks.length && <p className="soft">No tasks on this board.</p>}
-      <ul className="checks">
+  const tasks = (view.board.tasks.length > 0 || edit) && (
+    <section key="tasks">
+      <h2 className="label">To do</h2>
+      {!view.board.tasks.length && <p className="fine">No tasks on this board.</p>}
+      <ul className="card rows todo">
         {view.board.tasks.map((t) => {
           const done = ticked[t.id] ?? !!t.done_at;
-          const by = person(t.done_by) ?? person(t.person);
-          const who = [by, t.done_at && done ? shortTime(t.done_at) : ""].filter(Boolean).join(", ");
-          const words = <span>{t.text}<span className="soft">{view.board.sites.find((s) => s.id === t.site)?.name}</span></span>;
+          const site = view.board.sites.find((s) => s.id === t.site)?.name;
+          const by = person(t.done_by) ?? person(t.person) ?? (site ? "nobody assigned" : "Nobody assigned");
+          const who = [site, by, t.done_at && done ? shortTime(t.done_at) : ""];
+          const words = <span>{t.text}<span className="soft">{who.filter(Boolean).join(", ")}</span></span>;
           return (
             <li key={t.id}>
               {edit
                 ? <label><input type="checkbox" checked={done} onChange={(e) => tick(t, e.target.checked)} />{words}</label>
-                : <div className="read"><span className={`mark-box ${done ? "done" : ""}`} role="img" aria-label={done ? "Done" : "To do"} />{words}</div>}
-              {edit
-                ? <button type="button" className="person" aria-label={`Change task: ${t.text}`} onClick={() => setOpen({ kind: "task", id: t.id })}>{who || "Nobody"}</button>
-                : <span className="soft">{who}</span>}
+                : <div><span className={`tick ${done ? "done" : ""}`} role="img" aria-label={done ? "Done" : "To do"} />{words}</div>}
+              {edit && (
+                <button type="button" className="round" aria-label={`Change task: ${t.text}`} onClick={() => setOpen({ kind: "task", id: t.id })}>
+                  <Icon name="pen" size={19} />
+                </button>
+              )}
             </li>
           );
         })}
+        {edit && <li><button type="button" className="add" onClick={() => setOpen({ kind: "task" })}><Icon name="plus" size={18} weight={2} />Add a task</button></li>}
       </ul>
     </section>
   );
 
   const people = (view.board.people.length > 0 || edit) && (
-    <section key="contacts" className="people">
-      <header>
-        <h2>People</h2>
-        {edit && <button type="button" className="quiet" onClick={() => setOpen({ kind: "person" })}>Add a person</button>}
-      </header>
-      {!view.board.people.length && <p className="soft">Nobody is on this board.</p>}
-      <ul>
+    <section key="contacts">
+      <h2 className="label">People</h2>
+      {!view.board.people.length && <p className="fine">Nobody is on this board.</p>}
+      <ul className="card rows people">
         {view.board.people.map((p) => (
           <li key={p.id}>
             <div>
-              {edit ? <button type="button" className="name" onClick={() => setOpen({ kind: "person", id: p.id })}>{p.name}</button> : <b>{p.name}</b>}
+              {edit ? <button type="button" className="bare stretch" onClick={() => setOpen({ kind: "person", id: p.id })}>{p.name}</button> : <span>{p.name}</span>}
               {p.role && <span className="soft">{p.role}</span>}
             </div>
             {edit && p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`}>{p.phone}</a>}
           </li>
         ))}
+        {edit && <li><button type="button" className="add" onClick={() => setOpen({ kind: "person" })}><Icon name="plus" size={18} weight={2} />Add a person</button></li>}
       </ul>
     </section>
   );
 
   const block = (b: BoardView["board"]["blocks"][number]): ReactNode => {
     switch (b.type) {
-      case "summary": return plates;
+      case "summary": return cards;
       case "sites": return (
         <section key={b.id}>
+          {others.length > 0 && rows}
           {!sites.length && <p className="soft">There are no buildings on this board.</p>}
-          {sites.length > 0 && (narrow ? list() : table())}
-          {edit && !sites.length && <button type="button" onClick={() => setOpen({ kind: "add-site" })}>Add a building</button>}
+          {edit && !sites.length && <button type="button" onClick={addSite}>Add a building</button>}
         </section>
       );
-      // The phone design leaves the map out when it could not draw a single order or alert.
-      case "map": return narrow && !evacDown && <div key={b.id} className="map-strip">{pane}</div>;
+      case "map": return null; // the map is behind every page; this block says that it is printed too
       case "tasks": return tasks;
       case "contacts": return people;
-      case "message": return <section key={b.id}><h2>Message tenants</h2><Message view={view} sites={sites} /></section>;
-      case "checklist": return <Checklist key={b.id} view={view} sites={sites} />;
-      case "note": return <p key={b.id} className="pre">{b.text}</p>;
+      case "message": return <section key={b.id}><h2 className="label">Message tenants</h2><div className="box"><Message view={view} sites={sites} /></div></section>;
+      case "checklist": return <Steplists key={b.id} view={view} sites={sites} />;
+      case "note": return <p key={b.id} className="box pre">{b.text}</p>;
     }
   };
-  // The phone design has the map above the list, though a board lists its sites first.
-  const blocks = [...view.board.blocks];
-  const at = blocks.findIndex((b) => b.type === "map");
-  if (narrow && at > 0 && blocks[at - 1]!.type === "sites") blocks.splice(at - 1, 0, ...blocks.splice(at, 1));
 
-  const actions = (
-    <>
-      <button type="button" onClick={() => { hideKey(); window.print(); }}>Print</button>
-      {edit && !narrow && <button type="button" onClick={() => setOpen({ kind: "share" })}>Share</button>}
-      <button type="button" className="primary" onClick={() => setOpen({ kind: "message" })}>Message tenants</button>
-    </>
-  );
-  const addSite = (className?: string) =>
-    <button type="button" className={className} onClick={() => setOpen({ kind: "add-site" })}>Add a building</button>;
+  const preview = change.shown?.type === "preview" ? change.shown : null;
+  // What a change would add or move is shown on the map while it is checked.
+  const moved = preview?.board.sites.filter((s) => {
+    const was = view.board.sites.find((x) => x.id === s.id);
+    return !was || was.spot.lat !== s.spot.lat || was.spot.lon !== s.spot.lon;
+  }).map((s): [number, number] => [s.spot.lon, s.spot.lat]) ?? [];
+  const chart = {
+    view: moved.length ? preview!.preview : "board",
+    sites: marks(preview ? ranked(preview.board.sites, preview.sites) : sites),
+    near: urgentRefs(sites),
+    also: moved,
+    onSite: showSite,
+  };
 
   return (
-    <div className="board-page">
-      <Drill source={view.source} />
-      {!narrow && <Top on="boards" />}
-      <header className="board-head">
-        <div>
-          <h1>{edit ? <button type="button" className="title" onClick={() => setOpen({ kind: "title" })}>{view.board.title}</button> : view.board.title}</h1>
-          <p className="soft">
-            {evacDown ? "Evacuation records failed at " : "Records from "}{narrow ? shortTime(view.as_of) : view.as_of_text}
-          </p>
-        </div>
-        <div className="row">
-          {!edit && <p className="view-only">View only</p>}
-          {!narrow && actions}
-          {narrow && edit && <button type="button" onClick={() => setOpen({ kind: "share" })}>Share</button>}
-        </div>
-      </header>
+    <Shell name={view.board.blocks.some((b) => b.type === "map") ? "board" : "board nomap"} data={data} source={view.source} chart={chart}
+      paper={<Printed view={view} sites={sites} records={records} />}>
+      {change.shown ? (
+        <Change build={change} asked={asked} title={view.board.title} before={view.board} busy={change.busy || applying}
+          onApply={apply} onCancel={cancel} />
+      ) : <>
+        <header className="title">
+          <div>
+            <h1>{edit ? <button type="button" className="bare" onClick={() => setOpen({ kind: "title" })}>{view.board.title}</button> : view.board.title}</h1>
+            <p className="time">{evacDown ? "Evacuation records failed at " : "Records from "}{view.as_of_text}</p>
+            {!edit && <p className="view-only">View only</p>}
+          </div>
+          {phone && <button type="button" className="round" aria-label="Message tenants" onClick={message}><Icon name="message" /></button>}
+          {phone && edit && <button type="button" className="round" aria-label="Share" onClick={share}><Icon name="share" /></button>}
+        </header>
+        {!phone && (
+          <div className="row toolbar">
+            <button type="button" className="primary" onClick={message}><Icon name="message" size={19} />Message tenants</button>
+            {edit && <button type="button" onClick={share}><Icon name="share" size={19} />Share</button>}
+            <button type="button" onClick={print}><Icon name="print" size={19} />Print</button>
+          </div>
+        )}
+        {fresh && <JustSaved url={`${location.origin}/b/${id}#${token}`} onClose={() => { onFreshSeen(); goHome(); }} />}
+        {down && (
+          <div className="box" role="alert">
+            <p>{down}</p>
+            <p>Showing records from {view.as_of_text}, loaded at {shortTime(loaded)}.</p>
+            <button type="button" onClick={load}>Try again</button>
+          </div>
+        )}
+        {evacDown && <Unavailable />}
+        {records.filter((r) => !evacDown || !evacuationsDown([r])).map((r) => <p key={r} className="gap" role="status">{r}</p>)}
+        {view.board.blocks.map(block)}
+        <p className="fine">A board shows official records. It does not say any building is safe.</p>
+        {phone && (
+          <div className="row">
+            <button type="button" onClick={print}><Icon name="print" size={19} />Print</button>
+            <a className="button" href="/boards">Your boards</a>
+          </div>
+        )}
+      </>}
 
-      <Printed view={view} sites={sites} records={records} />
-
-      <div className="split">
-        <main className="column">
-          <div className="scroll">
-            {fresh && <JustSaved url={`${location.origin}/b/${id}#${token}`} onClose={() => { onFreshSeen(); goHome(); }} />}
-            {down && (
-              <div className="stale" role="alert">
-                <p>{down}</p>
-                <p>Showing records from {view.as_of_text}, loaded at {shortTime(loaded)}.</p>
-                <button type="button" onClick={load}>Try again</button>
-              </div>
-            )}
-            {evacDown && <Unavailable />}
-            {records.filter((r) => !evacDown || !evacuationsDown([r])).map((r) => <p key={r} className="soft" role="status">{r}</p>)}
-            {blocks.map(block)}
-            <p className="soft">A board shows official records. It does not say any building is safe.</p>
-            {narrow && <>
-              <div className="row">{actions}</div>
-              <p className="soft emergency">In danger? Call <a href="tel:911">911</a>. Orders and alerts: <a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">EmergencyInfoBC</a></p>
-              <nav className="row" aria-label="Pages"><a href="/">Map</a><a href="/boards">Boards</a></nav>
+      {edit && (
+        <Foot>
+          <div className="compose" ref={bar}>
+            {change.shown ? (
+              <Prompt key="more" label="Say what else to change" placeholder="Say what else to change" go="Update" max={4000}
+                busy={change.busy || applying} onStop={change.stop} value={more} onChange={setMore}
+                onSubmit={(text) => void change.run((on, signal) => answerBuild(change.shown!, { text }, on, signal))} />
+            ) : <>
+              {notice && (
+                <p className="gap" role="status">{notice.text} {notice.undo && <button type="button" className="quiet" onClick={undo}>Undo</button>}</p>
+              )}
+              {change.busy && <Steps steps={change.steps} />}
+              {change.error && <p className="error" role="alert">{change.error} <button type="button" className="quiet" onClick={addSite}>Add a building</button></p>}
+              {health?.ai === false
+                ? <div className="row off"><p className="soft">The assistant is off.</p><button type="button" onClick={addSite}>Add a building</button></div>
+                : <Prompt key="ask" label="Change this board" go="Update" max={4000} busy={change.busy} onStop={change.stop}
+                    placeholder={phone ? "Change this board" : "Add our office in Penticton, Sam looks after it"}
+                    value={words} onChange={setWords} onSubmit={(text) => void propose(text)}
+                    tool={phone && <button type="button" aria-label="Add a building" onClick={addSite}><Icon name="pen" />Add a building</button>} />}
             </>}
           </div>
-          {edit && (
-            <div className="bar change-bar" ref={bar}>
-              {notice && (
-                <p role="status">{notice.text} {notice.undo && <button type="button" className="quiet" onClick={undo}>Undo</button>}</p>
-              )}
-              {!change.shown && change.busy && <Steps steps={change.steps} />}
-              {!change.shown && change.error && <p className="error" role="alert">{change.error} {addSite("quiet")}</p>}
-              {health?.ai === false
-                ? <div className="row"><p>The assistant is off.</p>{addSite()}</div>
-                : <Prompt label="Change this board" go="Update" max={4000} busy={change.busy} onStop={change.stop}
-                    placeholder={narrow ? "Change this board" : "Add our office in Penticton, Sam looks after it"}
-                    value={words} onChange={setWords} onSubmit={propose} />}
-            </div>
-          )}
-        </main>
-        {!narrow && pane}
-      </div>
+        </Foot>
+      )}
 
-      {change.shown && <ChangeSheet build={change} asked={asked} onApply={apply} onCancel={cancel} />}
       {open?.kind === "share" && (
         <ShareSheet view={view} token={token} viewToken={viewToken} onClose={close}
           onDeleted={() => { forgetBoard(id); onDeleted(view.board.title); }} />
       )}
       {open?.kind === "message" && <Sheet title="Message tenants" onClose={close}><Drill source={view.source} /><Message view={view} sites={sites} /></Sheet>}
       {open?.kind === "site" && (
-        <SiteSheet view={view} id={open.id} n={number.get(open.id) ?? 0} change={save} onClose={close} onRemoved={removed}
+        <SiteSheet view={view} data={data} id={open.id} n={number.get(open.id) ?? 0} change={save} onClose={close} onRemoved={removed}
           note={view.sites[open.id] ? news(since[open.id], view.sites[open.id]!.situation) : ""} />
       )}
       {open?.kind === "add-site" && <AddSiteSheet view={view} change={save} onClose={close} />}
       {open?.kind === "task" && <TaskSheet view={view} id={open.id} change={save} onClose={close} onRemoved={removed} />}
       {open?.kind === "person" && <PersonSheet view={view} id={open.id} change={save} onClose={close} onRemoved={removed} />}
       {open?.kind === "title" && <TitleSheet view={view} change={save} onClose={close} />}
-    </div>
+    </Shell>
   );
 }
 
-function Checklist({ view, sites }: { view: BoardView; sites: Site[] }) {
-  // Buildings with the same steps share one list.
+/** What to do, once for each set of buildings that have the same steps. */
+function Steplists({ view, sites }: { view: BoardView; sites: Site[] }) {
   const groups = new Map<string, Site[]>();
   for (const s of sites) {
     const key = view.sites[s.id]!.steps.map((step) => step.id).join();
@@ -408,13 +400,15 @@ function Checklist({ view, sites }: { view: BoardView; sites: Site[] }) {
   }
   return (
     <section>
-      <h2>What to do</h2>
-      {[...groups].map(([key, group]) => (
-        <div key={key}>
-          <h3>{group.map((s) => s.name).join(", ")}</h3>
-          <StepList steps={view.sites[group[0]!.id]!.steps} />
-        </div>
-      ))}
+      <h2 className="label">What to do</h2>
+      <div className="steplists">
+        {[...groups].map(([key, group]) => (
+          <div key={key} className="plan">
+            <p>{group.map((s) => s.name).join(", ")}</p>
+            <Checklist steps={view.sites[group[0]!.id]!.steps} ticks={false} />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -424,7 +418,7 @@ function Printed({ view, sites, records }: { view: BoardView; sites: Site[]; rec
   const person = (ref: string | null) => view.board.people.find((p) => p.id === ref)?.name;
   const open = view.board.tasks.filter((t) => !t.done_at);
   return (
-    <div className="printed" hidden>
+    <div className="paper" hidden>
       <h1>{view.board.title}</h1>
       <p>Official records from {view.as_of_text}. This page is out of date as soon as they change.</p>
       {records.map((r) => <p key={r}><b>{r}</b></p>)}
@@ -436,7 +430,7 @@ function Printed({ view, sites, records }: { view: BoardView; sites: Site[]; rec
             return (
               <tr key={s.id}>
                 <th scope="row"><b>{i + 1}. {s.name}</b><br />{[s.spot.label, s.detail].filter(Boolean).join(", ")}</th>
-                <td><Tag of={situation} /><br />{situation.nearest}</td>
+                <td><b>{situation.status}</b><br />{situation.nearest}</td>
                 <td>{person(s.person)}</td>
                 <td><span className="write" /></td>
               </tr>
@@ -446,14 +440,12 @@ function Printed({ view, sites, records }: { view: BoardView; sites: Site[]; rec
       </table>
       {open.length > 0 && <>
         <h2>To do</h2>
-        <ul className="checks">
+        <ul>
           {open.map((t) => (
             <li key={t.id}>
-              <div className="read">
-                <span className="mark-box" />
-                <span>{t.text}<span className="soft">{view.board.sites.find((s) => s.id === t.site)?.name}</span></span>
-              </div>
-              <span className="soft">{person(t.person)}</span>
+              <span className="box-mark" />
+              <span>{t.text}<br />{view.board.sites.find((s) => s.id === t.site)?.name}</span>
+              <span>{person(t.person)}</span>
             </li>
           ))}
         </ul>
@@ -467,11 +459,11 @@ function Printed({ view, sites, records }: { view: BoardView; sites: Site[]; rec
 function JustSaved({ url, onClose }: { url: string; onClose: () => void }) {
   const { said, copy } = useCopy();
   return (
-    <div className="just-saved" role="status">
+    <div className="box" role="status">
       <p><b>Saved.</b> Keep your edit link: without an account it is the only way back in.</p>
       <div className="row">
-        <button type="button" onClick={() => copy(url, "Edit link copied.")}>Copy edit link</button>
-        <button type="button" className="quiet" onClick={onClose}>Close this note</button>
+        <button type="button" className="primary" onClick={() => copy(url, "Edit link copied.")}><Icon name="copy" size={18} />Copy edit link</button>
+        <button type="button" onClick={onClose}>Close this note</button>
         <span>{said}</span>
       </div>
       {said.startsWith("Could not") && <LinkText url={url} />}
@@ -480,32 +472,21 @@ function JustSaved({ url, onClose }: { url: string; onClose: () => void }) {
 }
 
 function Waiting({ down, retry }: { down: string; retry: () => void }) {
-  return (
-    <>
-      <Top on="boards" />
-      <main className="plain">
-        {!down ? <p role="status">Loading your board</p> : <>
-          <h1>This board could not be loaded</h1>
-          <p role="alert">{down}</p>
-          <div className="row"><button type="button" className="primary" onClick={retry}>Try again</button></div>
-          <p>Orders and alerts: <a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">EmergencyInfoBC</a></p>
-        </>}
-      </main>
-    </>
-  );
+  return !down ? <p className="time" role="status">Loading your board</p> : <>
+    <h1>This board could not be loaded</h1>
+    <p role="alert">{down}</p>
+    <div className="row"><button type="button" className="primary" onClick={retry}>Try again</button></div>
+  </>;
 }
 
 function Missing({ id }: { id: string }) {
   const [kept, setKept] = useState(() => myBoards().some((b) => b.id === id));
-  return (
-    <>
-      <Top on="boards" />
-      <main className="plain">
-        <h1>There is no board at this link</h1>
-        <p>It may have been deleted, its view link may have been turned off, or part of the link may be missing. Ask whoever sent it for a new one.</p>
-        <p><a href="/boards">Your boards</a></p>
-        {kept && <div className="row"><button type="button" onClick={() => { forgetBoard(id); setKept(false); }}>Remove it from this browser</button></div>}
-      </main>
-    </>
-  );
+  return <>
+    <h1>There is no board at this link</h1>
+    <p>It may have been deleted, its view link may have been turned off, or part of the link may be missing. Ask whoever sent it for a new one.</p>
+    <div className="row">
+      <a className="button primary" href="/boards">Your boards</a>
+      {kept && <button type="button" onClick={() => { forgetBoard(id); setKept(false); }}>Remove it from this browser</button>}
+    </div>
+  </>;
 }

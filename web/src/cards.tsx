@@ -100,7 +100,7 @@ export function SavedPlaces({ saved, news, title, onOpen, onRemove }: {
  * The official line about a place. It is shown as soon as the records say it, before any words from a model.
  * `slim` is for an order or alert already told in full further up.
  */
-function Official({ s, data, slim }: { s: Situation; data: MapData | null; slim: boolean }) {
+export function Official({ s, data, slim }: { s: Situation; data: MapData | null; slim: boolean }) {
   const label = `Official status for ${s.place.label}`;
   const from = covering(s);
   const link = { href: from?.url ?? EMERGENCY_INFO, ...OUT };
@@ -128,7 +128,7 @@ function Official({ s, data, slim }: { s: Situation; data: MapData | null; slim:
 
 const STAGE: Record<string, string> = { "Out of Control": "out", "Being Held": "held" };
 
-function Records({ s, title }: { s: Situation; title: boolean }) {
+export function Records({ s, title }: { s: Situation; title: boolean }) {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => { if (all) list.current?.querySelector("a")?.focus(); }, [all]); // the button that had focus is gone
@@ -198,7 +198,8 @@ function Progress({ turn: { question, work, places }, data }: { turn: Turn; data
 
 const WHEN = { now: "Do now", next: "Do next", prepare: "Get ready" } as const;
 
-function Checklist({ steps }: { steps: Step[] }) {
+/** `ticks` is off where a tick would look shared and is not, as on a board. */
+export function Checklist({ steps, ticks = true }: { steps: Step[]; ticks?: boolean }) {
   const [done, setDone] = useState<Set<string>>(new Set());
   const toggle = (id: string) => setDone((d) => { const n = new Set(d); if (!n.delete(id)) n.add(id); return n; });
   return <>
@@ -210,7 +211,7 @@ function Checklist({ steps }: { steps: Step[] }) {
           <ul className="card rows checks">
             {group.map((s) => (
               <li key={s.id}>
-                <label><input type="checkbox" checked={done.has(s.id)} onChange={() => toggle(s.id)} /><span>{s.text}</span></label>
+                {ticks ? <label><input type="checkbox" checked={done.has(s.id)} onChange={() => toggle(s.id)} /><span>{s.text}</span></label> : <div>{s.text}</div>}
                 <a href={s.link} {...OUT} aria-label={`Official source for: ${s.text}`}><Icon name="out" size={19} /></a>
               </li>
             ))}

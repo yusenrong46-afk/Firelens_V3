@@ -217,6 +217,13 @@ def test_a_street_address_is_hidden_as_typed_and_in_a_place_key() -> None:
         assert tracing._mask(kept, ()) == kept
 
 
+def test_a_phone_number_is_hidden_however_written_and_a_commit_id_is_kept() -> None:
+    for number in ("250-555-0199", "(250) 555-0199", "2505550199", "+12505550199", "1 250 555 0199", "at250.555.0199"):
+        assert "0199" not in tracing._mask(f"Text {number}.", ()), number
+    commit = "c5982505550199af03d1e6b7a8c9d0e1f2a3b4c5"
+    assert tracing._mask(commit, ()) == commit
+
+
 def test_an_eval_case_carries_what_was_tested_and_a_failed_one_can_be_opened(monkeypatch, langsmith) -> None:
     switched_on(monkeypatch, langsmith.url)
     monkeypatch.delenv("FIRELENS_SOURCE", raising=False)  # as when run by hand
