@@ -124,6 +124,9 @@ test("buildings off the map are named by number, or counted", () => {
     "6 is off this view.", "5 and 6 are off this view.", "4, 5 and 6 are off this view.", "7 buildings are off this view."]);
 });
 
+/** Focus moves in an effect, which may run just after what it follows is on screen. */
+const focusOn = (find: () => Element) => waitFor(() => expect(document.activeElement).toBe(find()));
+
 const listed = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem").map((li) => li.textContent);
 
 test("the cards, the rows and the map number buildings the same way", async () => {
@@ -192,7 +195,7 @@ test("a question is answered by an offered place or a typed address, with nothin
   type("Address of Far Cabin", "1435 Water St, Kelowna");
   click("Continue");
   await screen.findByRole("button", { name: "Save board" });
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Check your board before it is saved" }));
+  await focusOn(() => screen.getByRole("heading", { name: "Check your board before it is saved" }));
   expect(sent("POST /api/build/d1/answer")[0]!.body).toEqual({ choices: { "Mill Street Lofts": offered[1], "Far Cabin": "1435 Water St, Kelowna" } });
 });
 
@@ -227,7 +230,7 @@ test("without the assistant, buildings are added one by one and saved only at th
   click("Add building");
   fireEvent.click(await screen.findByRole("button", { name: candidates[0]!.label }));
   await screen.findByRole("heading", { name: "1 building" });
-  expect(document.activeElement).toBe(screen.getByLabelText("Building name")); // ready for the next one
+  await focusOn(() => screen.getByLabelText("Building name")); // ready for the next one
   expect(sent("POST /api/boards")).toHaveLength(0);
   click("Save board");
   await waitFor(() => expect(sent("POST /api/boards")[0]?.body).toEqual({ title: "My buildings", ops: [
@@ -267,9 +270,8 @@ test("a typed change is listed before it is applied, can be undone, and keeps it
   const words = () => screen.getByLabelText("Change this board") as HTMLTextAreaElement;
   type("Change this board", "Add our office");
   click("Update");
-  const heading = await screen.findByRole("heading", { name: "Check this change" });
+  await focusOn(() => screen.getByRole("heading", { name: "Check this change" })); // not on anything that saves
   expect(screen.getByText("Penticton office, Sam")).toBeTruthy();
-  expect(document.activeElement).toBe(heading); // not on anything that saves
   expect(sent("POST /api/build")[0]).toMatchObject({ auth: "Bearer sekret", body: { text: "Add our office", board: "abc", version: 1 } });
   expect(sent("POST /api/build/d1/approve")).toHaveLength(0);
   click("Apply change");
@@ -294,10 +296,10 @@ test("a change can be corrected in words, and left without saving anything", asy
   for (const leave of [() => click("Cancel"), () => click("Back to Okanagan Property Care"), () => fireEvent.keyDown(document.activeElement!, { key: "Escape" })]) {
     type("Change this board", "Priya looks after Lakeview");
     click("Update");
-    await screen.findByRole("heading", { name: "Check this change" });
+    await focusOn(() => screen.getByRole("heading", { name: "Check this change" }));
     leave();
     expect(screen.queryByRole("heading", { name: "Check this change" })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByLabelText("Change this board"));
+    await focusOn(() => screen.getByLabelText("Change this board"));
   }
   click("Update");
   await screen.findByRole("heading", { name: "Check this change" });
@@ -436,7 +438,7 @@ test("without the assistant, removing something leaves the focus beside Undo", a
   click("Remove task");
   click("Remove it");
   await screen.findByText("Removed.");
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" }));
+  await focusOn(() => screen.getByRole("button", { name: "Undo" }));
   expect(sent("POST /api/boards/abc/ops")[0]!.body.ops).toEqual([{ op: "remove_task", task: "t1" }]);
 });
 

@@ -33,7 +33,10 @@ export function Change({ build, asked, title, before, busy, onApply, onCancel }:
     heading.current?.scrollIntoView?.({ block: "start" });
   }, [shown]);
   useEffect(() => { // Escape goes back, as it would from a dialog
-    const escape = (e: KeyboardEvent) => { if (e.key === "Escape" && (e.target as Element).closest?.(".panel")) onCancel(); };
+    const escape = (e: KeyboardEvent) => { // from the panel, or with nothing focused: not from the map's own lists
+      const at = e.target as Element;
+      if (e.key === "Escape" && (at === document.body || at.closest?.(".panel"))) onCancel();
+    };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [onCancel]);
