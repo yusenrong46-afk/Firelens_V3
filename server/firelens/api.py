@@ -107,6 +107,9 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     places = Places(client if settings.source == "live" else None)
     if model is None and settings.ai_enabled and settings.api_key:
         model = OpenRouter(client, settings.api_key)
+    if model and settings.hosted and not settings.database_url:
+        log.warning("AI is off: without a database, servers cannot share the daily spending cap")
+        model = None
     pool = make_pool(settings.database_url) if settings.database_url else None
     checkpoints = make_checkpoint_pool(settings.database_url) if settings.database_url else None
     local = MemoryStore()  # all there is without a database, and the rate limit while it is down

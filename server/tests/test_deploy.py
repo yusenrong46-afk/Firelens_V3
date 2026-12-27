@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import Script
 from fastapi.testclient import TestClient
 from firelens import api, db
 from firelens.api import create_app
@@ -105,6 +106,13 @@ def test_the_entry_file_is_the_app(monkeypatch) -> None:
     with TestClient(entry.app) as c:
         assert c.get("/api/health").json()["source"] == "drill"
     assert os.environ["VERCEL"] == "1"
+
+
+def test_on_vercel_there_is_no_paid_call_without_a_database_to_count_it(database) -> None:
+    for hosted, url, on in [(True, "", False), (True, database, True), (False, "", True)]:
+        settings = Settings(source="drill", database_url=url, hosted=hosted)
+        with TestClient(create_app(settings, Script())) as c:
+            assert c.get("/api/health").json()["ai"] is on, (hosted, bool(url))
 
 
 def call(client: TestClient, authorization: str | None):

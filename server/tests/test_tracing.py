@@ -186,7 +186,9 @@ def test_a_trace_holds_no_keys_session_or_addresses(monkeypatch, langsmith) -> N
         use(call("check_place", place="1435 Water St, Kelowna")), ModelError(f"401 for key {secrets[0]} at {secrets[1]}"),
         say("See the card above."),
     )
-    settings = Settings(source="drill", database_url="", api_key=secrets[0], cron_secret=secrets[2])
+    settings = Settings(
+        source="drill", database_url="", api_key=secrets[0], cron_secret=secrets[2], hosted=False
+    )
     home = {"label": "1435 Water St, Kelowna", "lat": 49.88123, "lon": -119.49456, "exact": True}
     body = {
         "session": "sess-abcdefgh12345678",
