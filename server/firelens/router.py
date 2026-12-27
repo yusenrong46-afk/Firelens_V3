@@ -14,6 +14,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from . import tracing
 from .llm import Message, Model, ModelError, Reply, Truncated
 from .settings import Settings
 
@@ -79,17 +80,25 @@ class Router:
         self.hops.append(hop)
         started = time.perf_counter()
         reply = Reply()
-        try:
-            reply = await self.model.complete(
-                tier, messages, tools, timeout=timeout, max_tokens=self.settings.max_output_tokens
-            )
-            return reply
-        except ModelError as error:
-            hop.error = str(error)
-            if isinstance(error, Truncated):
-                reply = error.reply
-            raise
-        finally:
-            hop.ms = round((time.perf_counter() - started) * 1000)
-            hop.tokens_in, hop.tokens_out = reply.tokens_in, reply.tokens_out
-            hop.usd, hop.usd_estimated = reply.usd, reply.usd_estimated
+        sent = {"messages": list(messages), "tools": [t["function"]["name"] for t in tools]}
+        about = {"ls_provider": "openrouter", "ls_model_name": tier.model, "why": why}
+        with tracing.span(f"{name} model", "llm", sent, **about) as out:
+            try:
+                reply = await self.model.complete(
+                    tier, messages, tools, timeout=timeout, max_tokens=self.settings.max_output_tokens
+                )
+                return reply
+            except ModelError as error:
+                hop.error = str(error)
+                if isinstance(error, Truncated):
+                    reply = error.reply
+                raise
+            finally:
+                hop.ms = round((time.perf_counter() - started) * 1000)
+                hop.tokens_in, hop.tokens_out = reply.tokens_in, reply.tokens_out
+                hop.usd, hop.usd_estimated = reply.usd, reply.usd_estimated
+                out["text"], out["tool_calls"] = reply.text, [asdict(c) for c in reply.tool_calls]
+                out["usage_metadata"] = {
+                    "input_tokens": hop.tokens_in, "output_tokens": hop.tokens_out,
+                    "total_tokens": hop.tokens_in + hop.tokens_out, "total_cost": hop.usd,
+                }

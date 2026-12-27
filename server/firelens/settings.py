@@ -39,6 +39,10 @@ class Settings:
     database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", ""), repr=False)
     # Vercel's scheduler sends it with the daily cleanup. Without it there is no such route.
     cron_secret: str = field(default_factory=lambda: os.environ.get("CRON_SECRET", ""), repr=False)
+    # LangSmith, under its own names. Off unless both are set, and never for live records (tracing.py).
+    tracing: bool = field(default_factory=lambda: os.environ.get("LANGSMITH_TRACING", "").lower() == "true")
+    langsmith_key: str = field(default_factory=lambda: os.environ.get("LANGSMITH_API_KEY", ""), repr=False)
+    langsmith_endpoint: str = field(default_factory=lambda: os.environ.get("LANGSMITH_ENDPOINT", ""))
     tiers: dict[str, Tier] = field(default_factory=_tiers)
 
     # One turn

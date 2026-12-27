@@ -27,6 +27,7 @@ make drill
 Open http://127.0.0.1:8000. `make drill` uses invented fires. `make live` uses today's official records.
 To turn the agent on (paid model calls), set `OPENROUTER_API_KEY` and `FIRELENS_AI=on` first.
 Boards need Postgres: set `DATABASE_URL`, then run `python -m firelens.db migrate`. Everything else works without it.
+`make check` runs what CI runs, all of it free. To put FireLens online (Vercel and Neon), see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## How a question is answered
 
@@ -69,6 +70,7 @@ flowchart LR
 | `builder.py`, `proposals.py`, `build_api.py` | A board from a sentence: the graph, what a model sees and may write, routes |
 | `db.py`, `serving.py` | Postgres and the state servers share; whom to count, and turns that always end |
 | `api.py`, `web/` | HTTP and the interface |
+| `tracing.py` | What may be sent to LangSmith: invented drills and eval runs, never live records |
 
 ## Evaluation
 

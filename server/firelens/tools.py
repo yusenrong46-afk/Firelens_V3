@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import advice
+from . import advice, tracing
 from .domain import Layer, Place, Snapshot
 from .guidance import Library, Passage, parse
 from .ledger import Ledger
@@ -264,6 +264,12 @@ FRONT_SPECS = [
 
 
 async def run(name: str, raw: str, c: Context) -> dict[str, Any]:
+    with tracing.span(name, "tool", {"arguments": raw}) as out:
+        out["result"] = result = await _run(name, raw, c)
+    return result
+
+
+async def _run(name: str, raw: str, c: Context) -> dict[str, Any]:
     if name not in TOOLS:
         return {"error": f"No tool named {name}. Available: {', '.join(TOOLS)}."}
     model, handler = TOOLS[name]

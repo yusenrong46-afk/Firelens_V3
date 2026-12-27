@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -11,6 +13,17 @@ from firelens.feeds import DrillSource, SnapshotStore
 from firelens.llm import Reply, ToolCall
 from firelens.places import Places
 from firelens.settings import Settings
+from langsmith.utils import get_env_var
+
+
+@pytest.fixture(autouse=True)
+def no_real_traces(monkeypatch) -> Iterator[None]:
+    """A developer's own LangSmith settings must not make a test send anything."""
+    for name in [n for n in os.environ if n.startswith(("LANGSMITH_", "LANGCHAIN_"))]:
+        monkeypatch.delenv(name)
+    get_env_var.cache_clear()  # the SDK remembers what it read
+    yield
+    get_env_var.cache_clear()
 
 
 def load(name: str = "drill") -> Snapshot:
