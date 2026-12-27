@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { ApiError, approveBuild, build, changeBoard, deleteBoard, type BuildEvent } from "./api";
 import { Drill, Prompt, Sheet } from "./ui";
@@ -63,6 +65,18 @@ test("the prompt sends trimmed words once, and offers Stop while busy", () => {
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(onSubmit.mock.calls).toEqual([["Kelowna"]]);
   expect(onStop).toHaveBeenCalledOnce();
+});
+
+test("Stop only stops: words typed while the answer ran are not sent", () => {
+  const onSubmit = vi.fn();
+  function Running() {
+    const [busy, setBusy] = useState(true);
+    return <Prompt label="Ask" placeholder="" go="Ask" value="and my cat" onChange={() => {}} onSubmit={onSubmit} onStop={() => flushSync(() => setBusy(false))} busy={busy} />; // as a browser does: redrawn before the click is done
+  }
+  render(<Running />);
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
+  expect(onSubmit).not.toHaveBeenCalled();
 });
 
 test("Enter sends, and Shift with Enter only starts a new line", () => {

@@ -117,7 +117,8 @@ export function Prompt({ label, placeholder, go, value, onChange, onSubmit, onSt
           }} />
       </div>
       {tool}
-      {busy && onStop ? <button type="button" className="send" aria-label="Stop" onClick={onStop}><span className="stop" /></button>
+      {/* preventDefault: the same button is a send button by the time the click is done, and would send what was typed meanwhile */}
+      {busy && onStop ? <button type="button" className="send" aria-label="Stop" onClick={(e) => { e.preventDefault(); onStop(); }}><span className="stop" /></button>
         // not `disabled`: a button that had the focus would lose it when the answer ends
         : <button className="send" aria-label={go} aria-disabled={!ready}><Icon name="up" size={21} weight={2.1} /></button>}
     </form>
