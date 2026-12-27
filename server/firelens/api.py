@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
@@ -29,6 +31,7 @@ from .db import (
     PostgresStore,
     Store,
     Unavailable,
+    cleanup,
     hashed,
     make_checkpoint_pool,
     make_pool,
@@ -219,6 +222,21 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
             stream(), save, media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
+
+    @app.get("/api/cron/cleanup", include_in_schema=False)
+    async def cron_cleanup(request: Request) -> dict[str, int]:
+        """Vercel's scheduler calls this daily. To anyone without the secret there is no such route."""
+        sent = request.headers.get("authorization", "")
+        expected = f"Bearer {settings.cron_secret}"
+        if not settings.cron_secret or not hmac.compare_digest(hashed(sent), hashed(expected)):
+            raise HTTPException(404)
+        if not settings.database_url:
+            raise HTTPException(503, "No database is configured.")
+        try:
+            return await cleanup(settings.database_url)
+        except psycopg.Error as error:  # the message can quote the connection string
+            log.warning("cleanup failed: %s", type(error).__name__)
+            raise HTTPException(503, "The database is unavailable.") from None
 
     boards = Boards(pool) if pool else None
     app.include_router(boards_router(boards, store, places, admit))

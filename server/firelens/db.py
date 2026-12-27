@@ -38,8 +38,9 @@ from .settings import Settings
 
 log = logging.getLogger(__name__)
 
-CONNECT_SECONDS = 3.0  # how long a request waits before the database counts as down
-POOL_SIZE = 4
+CONNECT_SECONDS = 5.0  # before the database counts as down; a sleeping Neon one wakes in this time
+POOL_SIZE = 4  # per pool, per server: many short-lived servers share the database's pooler
+IDLE_SECONDS = 30.0  # unused connections are closed, one each time this passes
 BUSY_SECONDS = 60  # a turn that crashed frees its conversation after this
 KEEP_CONVERSATION = timedelta(hours=24)
 KEEP_BOARD = timedelta(days=180)  # since it was last opened
@@ -89,7 +90,7 @@ def make_checkpoint_pool(url: str) -> AsyncConnectionPool:
 
 def _pool(url: str, **connection: Any) -> AsyncConnectionPool:
     return AsyncConnectionPool(
-        url, min_size=0, max_size=POOL_SIZE, open=False,
+        url, min_size=0, max_size=POOL_SIZE, max_idle=IDLE_SECONDS, open=False,
         timeout=CONNECT_SECONDS, reconnect_timeout=CONNECT_SECONDS,
         check=AsyncConnectionPool.check_connection,  # idle connections die between requests
         kwargs={**connection, "prepare_threshold": None, "connect_timeout": max(2, int(CONNECT_SECONDS))},
@@ -355,7 +356,8 @@ async def cleanup(url: str) -> dict[str, int]:
         "rate_limits": ("DELETE FROM rate_limits WHERE window_start < now() - %s", KEEP_LIMITS),
         "drafts": ("DELETE FROM drafts WHERE created_at < now() - %s", KEEP_DRAFT),
     }
-    async with await psycopg.AsyncConnection.connect(url, prepare_threshold=None) as db:
+    wait = int(CONNECT_SECONDS)  # the daily call must end, also when nothing answers
+    async with await psycopg.AsyncConnection.connect(url, prepare_threshold=None, connect_timeout=wait) as db:
         return {table: (await db.execute(sql, (age,))).rowcount for table, (sql, age) in expired.items()}
 
 
