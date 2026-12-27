@@ -57,7 +57,7 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
 .sites, .todo { --inset: 56px; }
 .sites li, .people li, .diff li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; }
 .sites li:has(.stretch:hover), .people li:has(.stretch:hover) { background-color: var(--fill); }
-.sites .body { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
+.sites .body { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
 .sites .what { flex: 1 1 6.5em; min-width: 0; font-weight: 550; line-height: 1.3; }
 .sites b { font-weight: 550; }
 .sites .state { max-width: 58%; margin-left: auto; font-size: 14px; line-height: 1.35; text-align: right; }
@@ -98,7 +98,7 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
 .tell h1 { margin-top: 10px; }
 .composer { justify-self: stretch; padding: 8px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px #15181c1a, 0 10px 30px -10px #15221c3d; }
 .composer:has(textarea:focus-visible) { box-shadow: 0 0 0 1.5px #15181c99, 0 10px 30px -10px #15221c3d; }
-.composer textarea { display: block; padding: 8px 12px; border-radius: 20px; box-shadow: none; }
+.composer textarea { display: block; padding: 8px 12px; border-radius: 20px; box-shadow: none; resize: none; }
 .composer textarea:focus { outline: none; } /* the box shows it */
 .composer .row { justify-content: flex-end; }
 
@@ -130,6 +130,7 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
   .app.boards .title .time { margin-top: 3px; font-size: 12.5px; }
   .app.boards .offview { padding: 0 12px; font-size: 13px; }
   .app.boards .map-foot { bottom: calc(var(--under) - 36px); } /* in the room kept for the chip */
+  .app.boards.draft .sites .state { flex-basis: 100%; max-width: none; margin: 4px 0 0; text-align: left; } /* four lines of its own already */
 }
 
 /* Empty margin boxes take the place of the browser's own header and footer, which would print the board's address
