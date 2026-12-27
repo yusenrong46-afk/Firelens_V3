@@ -1,6 +1,6 @@
 /** The pieces the map page and the boards page share. */
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Level, Situation } from "./api";
 
 export const EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/";
@@ -68,7 +68,8 @@ export const Num = ({ n, level }: { n: number; level?: Level }) => <span classNa
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
+  // A layout effect: closing while the dialog is still in the page is what returns focus to where it was.
+  useLayoutEffect(() => {
     const dialog = box.current!;
     dialog.showModal();
     return () => dialog.close();
