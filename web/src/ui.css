@@ -185,10 +185,11 @@ input[type="checkbox"]:checked {
   .app > .danger .call .icon { display: block; }
   .app > .drill { top: 66px; left: 14px; height: 32px; padding: 0 13px; font-size: 13px; }
 
-  .prompt { grid-template: "tool box send" / auto minmax(0, 1fr) auto; align-items: center; gap: 2px; padding: 6px; }
-  .prompt .grow { padding: 0 1px; }
+  .prompt { grid-template: "tool box send" / auto minmax(0, 1fr) auto; gap: 2px; padding: 6px; }
+  .prompt .grow { padding: 10px 1px; } /* one line sits level with the buttons */
   .prompt > button:not(.send) { width: 44px; padding: 0; font-size: 0; }
   .prompt > :is(button:not(.send)) .icon { width: 22px; height: 22px; }
+  .plate:is(.inside_order, .inside_alert, .unknown) h2 { font-size: min(34px, 8.8vw); } /* "EmergencyInfoBC." must not break */
   .sheet { min-height: 100dvh; padding: 16px; border-radius: 0; }
 }
 @media (max-width: 359px) { .app > .head .brand .name { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } .app > .head .brand { padding: 0 9px; } }
