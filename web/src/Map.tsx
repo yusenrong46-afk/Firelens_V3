@@ -353,6 +353,15 @@ export function FireMap(props: Props) {
   useEffect(() => { popup.current?.remove(); }, [data]); // its facts may be out of date
   useEffect(() => { latest.current.onBroken?.(broken); }, [broken]);
 
+  // Pin mode by keyboard: the arrows move the map under a cross, Enter checks what is under it, and the focus goes back.
+  useEffect(() => {
+    const from = document.activeElement as HTMLElement | null, canvas = gl.current?.map.getCanvas();
+    if (!picking || !canvas || !from?.matches(":focus-visible")) return;
+    canvas.tabIndex = 0;
+    canvas.focus();
+    return () => { if (document.activeElement === canvas) from.focus(); };
+  }, [made, !!picking]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // What lies over the map changed: what was asked for stays in the middle of what is left.
   useEffect(() => {
     const map = gl.current?.map;
@@ -460,10 +469,15 @@ export function FireMap(props: Props) {
 
   const missing = data ? LAYERS.filter((l) => data.layers[l.layer].state === "unavailable").map((l) => l.short) : [];
   const zoom = (way: "zoomIn" | "zoomOut") => () => { aimed.current = null; gl.current?.map[way]({ duration: reducedMotion() ? 0 : 300 }); };
-  const under = { "--left": `${padding?.left ?? 0}px`, "--under": `${padding?.bottom ?? 0}px` } as CSSProperties;
+  const { top, right, bottom, left } = padding ?? BARE;
+  const covered = { "--over": `${top}px`, "--right": `${right}px`, "--under": `${bottom}px`, "--left": `${left}px` } as CSSProperties;
   return (
-    <div className={picking ? "map picking" : "map"} style={under}>
-      <div ref={box} className="gl" role="region" aria-label="Map of wildfires and evacuation areas" inert={broken} />
+    <div className={picking ? "map picking" : "map"} style={covered}>
+      <div ref={box} className="gl" role="region" aria-label="Map of wildfires and evacuation areas" inert={broken}
+        onKeyDown={(e) => {
+          const at = e.key === "Enter" && picking && e.target === gl.current?.map.getCanvas() ? gl.current!.map.getCenter() : null;
+          if (at && inBC(at.lat, at.lng)) props.onPin?.({ label: "your pin", lat: +at.lat.toFixed(5), lon: +at.lng.toFixed(5), exact: true });
+        }} />
       {broken ? (
         <div className="map-fallback">
           <p role="alert">The map can’t be drawn on this device. The records are listed here instead.</p>
@@ -472,12 +486,13 @@ export function FireMap(props: Props) {
       ) : (
         <>
           <div className="map-top">
-            {picking && <p className="map-note pick" role="status">{picking}</p>}
+            {picking && <p className="map-note pick" role="status">{picking}<span className="keys"> Arrow keys move the map. Enter checks the cross.</span></p>}
             {!drawn && <p className="map-note" role="status">Records are not drawn on the map yet.</p>}
             {!data && <p className="map-note" role="status">Official records are not loaded yet.</p>}
             {missing.length > 0 && <p className="map-note" role="status">Could not load {missing.join(", ")}. Missing records do not mean there are none.</p>}
             {background && <p className="map-note" role="status">{background === "map" ? "Background map" : "Terrain"} unavailable. Official records are still drawn.</p>}
           </div>
+          {picking && <span className="cross" aria-hidden="true" />}
           <div className="map-tools">
             <button aria-label="Zoom in" onClick={zoom("zoomIn")}><Icon name="plus" weight={2} /></button>
             <button aria-label="Zoom out" onClick={zoom("zoomOut")}><Icon name="minus" weight={2} /></button>

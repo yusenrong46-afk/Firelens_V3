@@ -55,6 +55,7 @@ vi.mock("maplibre-gl", () => {
     getContainer() { return this.options.container as HTMLElement; }
     getCanvas() { return this.canvas; }
     getBearing() { return 0; }
+    getCenter() { return { lat: 49.8, lng: -119.7 }; }
     getPitch() { return 0; }
   }
   class Marker {
@@ -346,6 +347,13 @@ test("in pin mode the next tap is that spot, whatever is drawn there", async () 
   expect(onPin).toHaveBeenCalledWith({ label: "your pin", lat: 49.8, lon: -119.7, exact: true });
   expect(onTap).toHaveBeenCalledOnce();
   expect(map.getContainer().querySelector(".popup")).toBeNull();
+
+  map.getContainer().append(map.getCanvas()); // by keyboard: Enter checks the middle of what is in sight
+  fireEvent.keyDown(map.getCanvas(), { key: "Enter" });
+  expect(onPin).toHaveBeenCalledTimes(2);
+  view.rerender(<FireMap {...props} onPin={onPin} />);
+  fireEvent.keyDown(map.getCanvas(), { key: "Enter" });
+  expect(onPin).toHaveBeenCalledTimes(2);
 });
 
 test("a site under what the page lays over the map counts as off it", async () => {
