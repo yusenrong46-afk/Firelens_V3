@@ -37,7 +37,7 @@ Boards need Postgres: set `DATABASE_URL`, then run `python -m firelens.db migrat
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
-  <img src="docs/media/how-it-works-light.svg" width="760" alt="How FireLens answers, in six steps. You ask: I’m in Peachland, should I be worried? AI asks for a tool. Code measures the official records: inside an evacuation order, so the card says Leave now. AI writes a sentence with a blank. Code checks the sentence and fills the blank from the record. You decide what to do.">
+  <img src="docs/media/how-it-works-light.svg" width="700" alt="How FireLens answers, in six steps. You ask: I’m in Peachland, should I be worried? AI asks for a tool. Code measures the official records: inside an evacuation order, so the card says Leave now. AI writes a sentence with a blank. Code checks the sentence and fills the blank from the record. You decide what to do.">
 </picture>
 
 Mistral 5 Nano reads each question first. General questions it answers from approved guidance; anything about a place, or about
