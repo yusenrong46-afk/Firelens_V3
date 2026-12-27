@@ -10,7 +10,7 @@ import { addBackground, CLICKABLE, firstStyle, fonts, ICONS, rasterise, recordDa
 import { Icon } from "./icons";
 import type { Cover } from "./ui";
 
-export type Focus = { refs: string[]; at?: Place; km?: number; n: number; province?: boolean };
+export type Focus = { refs: string[]; at?: Place; km?: number; n: number; province?: boolean; also?: [number, number][] };
 export type Site = { id: string; n: number; name: string; lat: number; lon: number; level: string };
 type Props = {
   data: MapData | null; focus: Focus | null; pin: Place | null; saved: Place[];
@@ -79,10 +79,10 @@ function extent(at: number[][]): Box | null {
 }
 
 function focusBox(focus: Focus, data: MapData | null): Box | null {
-  let at: number[][] = [];
+  let at: number[][] = focus.also ?? [];
   if (focus.at) {
     const dy = (focus.km ?? 25) / 111.32, dx = dy / Math.cos((focus.at.lat * Math.PI) / 180);
-    at = [[focus.at.lon - dx, focus.at.lat - dy], [focus.at.lon + dx, focus.at.lat + dy]];
+    at = at.concat([[focus.at.lon - dx, focus.at.lat - dy], [focus.at.lon + dx, focus.at.lat + dy]]);
   }
   for (const f of data?.features ?? []) if (focus.refs.includes(f.properties.ref)) at = at.concat(positions(f.geometry));
   return extent(at);

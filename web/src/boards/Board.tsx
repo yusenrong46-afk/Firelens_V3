@@ -294,14 +294,15 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
 
   const preview = change.shown?.type === "preview" ? change.shown : null;
   // What a change would add or move is shown on the map while it is checked.
-  const moved = !!preview && preview.board.sites.some((s) => {
+  const moved = preview?.board.sites.filter((s) => {
     const was = view.board.sites.find((x) => x.id === s.id);
     return !was || was.spot.lat !== s.spot.lat || was.spot.lon !== s.spot.lon;
-  });
+  }).map((s): [number, number] => [s.spot.lon, s.spot.lat]) ?? [];
   const chart = {
-    view: moved ? preview!.preview : "board",
+    view: moved.length ? preview!.preview : "board",
     sites: marks(preview ? ranked(preview.board.sites, preview.sites) : sites),
-    near: moved ? [] : urgentRefs(sites),
+    near: urgentRefs(sites),
+    also: moved,
     onSite: showSite,
   };
 
@@ -322,7 +323,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
           {phone && edit && <button type="button" className="round" aria-label="Share" onClick={share}><Icon name="share" /></button>}
         </header>
         {!phone && (
-          <div className="row">
+          <div className="row actions">
             <button type="button" className="primary" onClick={message}><Icon name="message" size={19} />Message tenants</button>
             {edit && <button type="button" onClick={share}><Icon name="share" size={19} />Share</button>}
             <button type="button" onClick={print}><Icon name="print" size={19} />Print</button>

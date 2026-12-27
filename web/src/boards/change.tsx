@@ -26,7 +26,12 @@ export function Change({ build, asked, title, before, busy, onApply, onCancel }:
   const shown = build.shown!;
   const preview = shown.type === "preview" ? shown : null;
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, [shown]); // nothing that saves has the focus when this arrives
+  // Nothing that saves has the focus when this arrives. It starts at its heading, so that a phone's short sheet
+  // holds as much as it can of what would change and the button under it.
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.({ block: "start" });
+  }, [shown]);
   useEffect(() => { // Escape goes back, as it would from a dialog
     const escape = (e: KeyboardEvent) => { if (e.key === "Escape" && (e.target as Element).closest?.(".panel")) onCancel(); };
     window.addEventListener("keydown", escape);

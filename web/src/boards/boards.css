@@ -8,11 +8,12 @@
 .app.boards .panel > .foot > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .app.boards:not(.start) :is(.scroll > h1, .title h1) { font-size: 29px; line-height: 1.1; letter-spacing: -.035em; }
 .app.boards .scroll > section:not(.plate) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app.boards h2[tabindex] { width: fit-content; }
 .app.boards .label { margin: 4px 0 0 14px; color: var(--soft); font-size: 14px; letter-spacing: 0; }
 
 /* The map's chip for buildings out of sight, on the credit's line where there is room and above it where not. */
 .app.boards .map-foot { flex-flow: row wrap; column-gap: 4px; align-items: flex-end; justify-content: flex-end; }
-.app.boards .offview { order: -1; max-width: 100%; margin-right: auto; padding: 6px 18px; background: var(--glass); box-shadow: var(--lift); text-align: left; }
+.app.boards .offview { order: -1; column-gap: .27em; max-width: 100%; margin-right: auto; padding: 6px 18px; background: var(--glass); box-shadow: var(--lift); text-align: left; }
 
 /* The board's name, its records and what can be done with it. */
 .title { display: flex; align-items: flex-end; gap: 8px; padding: 8px 2px 2px; }
@@ -20,6 +21,7 @@
 .title h1 { overflow-wrap: anywhere; }
 .title .time { margin-top: 6px; }
 .view-only { margin-top: 4px; font-size: 13px; font-weight: 600; }
+.actions { gap: 6px; }
 
 /* Names that open something read as names; a stretched one is the whole card or row it is in. */
 .app button.bare { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
@@ -124,8 +126,10 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
 
 @media (max-width: 800px) {
   .app.boards:not(.start) :is(.scroll > h1, .title h1) { font-size: 23px; letter-spacing: -.03em; }
-  .title { padding: 2px 2px 0; }
-  .title .time { margin-top: 3px; font-size: 12.5px; }
+  .title { gap: 6px; align-items: center; padding: 2px 0 0; }
+  .app.boards .title .time { margin-top: 3px; font-size: 12.5px; }
+  .app.boards .offview { padding: 0 12px; font-size: 13px; }
+  .app.boards .map-foot { bottom: calc(var(--under) - 36px); } /* in the room kept for the chip */
 }
 
 /* Empty margin boxes take the place of the browser's own header and footer, which would print the board's address
