@@ -154,8 +154,11 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
   .app.boards > .mapbox { position: relative; inset: auto; flex: none; order: 2; overflow: hidden; margin-top: 8px; break-inside: avoid; }
   .app.boards.nomap > :is(.mapbox, .offwords) { display: none; }
   .app.boards .map-top { left: calc(var(--left) + 16px); }
+  /* Printers drop backgrounds unless told otherwise, and a building's number is white on its own. */
+  .app.boards .map .site { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .app.boards .map .short-credit { display: none; }
-  .app.boards .map .map-credit { display: block; }
+  .app.boards .map .map-credit { display: block; padding: 1px 6px; border-radius: 0; font-size: 8px; line-height: 1.3; }
+  .app.boards .map .map-foot { right: 0; bottom: var(--under); left: var(--left); } /* clear of as much of a small map as can be */
   .paper { font-size: 14px; overflow-wrap: anywhere; }
   .paper h1 { margin-bottom: 4px; font-size: 30px; }
   .paper h2 { margin: 18px 0 4px; font-size: 18px; }
