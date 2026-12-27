@@ -18,7 +18,7 @@ export function Head({ on, children }: { on: "map" | "boards"; children?: ReactN
   return (
     <header className="head">
       <span className="brand">
-        <span className="mark"><Icon name="flame" size={18} weight={1.5} fill /></span><span className="name">FireLens</span>
+        <span className="logo"><Icon name="flame" size={18} weight={1.5} fill /></span><span className="name">FireLens</span>
       </span>
       {children}
       <nav aria-label="Pages">
@@ -59,7 +59,7 @@ export function Panel({ phone, big, onBig, onCover, head, foot, children }: {
     const box = panel.current!;
     if (!window.ResizeObserver) return;
     let later: number | undefined;
-    const measure = () => onCover(phone ? { top: 58, right: 0, bottom: box.offsetHeight, left: 0 }
+    const measure = () => onCover(phone ? { top: 84, right: 0, bottom: box.offsetHeight, left: 0 }
       : { top: 64, right: 64, bottom: 0, left: box.offsetLeft + box.offsetWidth });
     const watch = new ResizeObserver(() => { clearTimeout(later); later = window.setTimeout(measure, 100); });
     watch.observe(box);

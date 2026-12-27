@@ -31,6 +31,7 @@ const usePhone = () => useSyncExternalStore((changed) => {
 }, () => phoneQuery()?.matches ?? false);
 
 export function App() {
+  const phone = usePhone();
   const [health, setHealth] = useState<Health | null>(null);
   const [data, setData] = useState<MapData | null>(null);
   const [mapError, setMapError] = useState("");
@@ -45,7 +46,6 @@ export function App() {
   const [picking, setPicking] = useState(false); // "Drop a pin": the next tap on the map is a place
   const [cover, setCover] = useState<Cover>(); // what lies over the map
   const [noMap, setNoMap] = useState(false);
-  const phone = usePhone();
   const session = useRef(crypto.randomUUID());
   const stop = useRef<AbortController | null>(null);
   const nextId = useRef(0);
@@ -55,9 +55,10 @@ export function App() {
   const places = useMemo(() => saved.map((s) => s.seen.place), [saved]);
   const look = useCallback((f: Omit<Focus, "n">) => setFocus((old) => ({ ...f, n: (old?.n ?? 0) + 1 })), []);
   const lookAt = useCallback((s: Situation) => {
-    const far = Math.max(12, Math.min(50, s.fires[0]?.km ?? 12, s.evacuations[0]?.km ?? 50));
+    // A phone's strip of map is short: frame a place closer there, so that it can still be seen.
+    const far = Math.max(phone ? 4 : 12, Math.min(50, s.fires[0]?.km ?? 12, s.evacuations[0]?.km ?? 50));
     look({ refs: [...s.evacuations.filter((e) => e.km === 0), ...s.fires.slice(0, 1)].map((r) => r.ref), at: s.place, km: far });
-  }, [look]);
+  }, [look, phone]);
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => {});
@@ -107,6 +108,8 @@ export function App() {
   const submit = async (question: string) => {
     if (!question.trim() || busy) return;
     setText(""); setBusy(true); read();
+    // Put a touch keyboard away, so that the answer can be read.
+    if (window.matchMedia?.("(pointer: coarse)").matches) (document.activeElement as HTMLElement).blur();
     const id = open(question.trim()), asked = session.current;
     let found: Situation[] = [];
     const place = (s: Situation) => {

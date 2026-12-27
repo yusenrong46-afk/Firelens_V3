@@ -92,7 +92,7 @@ function show(map: MapLibre.Map, box: Box, cover: Cover, duration = 800) {
   // asked for is in the middle and stays there when someone zooms in with the buttons.
   const { clientWidth, clientHeight } = map.getContainer();
   const w = clientWidth - cover.left - cover.right, h = clientHeight - cover.top - cover.bottom;
-  const x = Math.max(0, Math.min(60, w / 7)), y = Math.max(0, Math.min(48, h / 7)), padding = { top: y, bottom: y, left: x, right: x };
+  const x = Math.max(0, Math.min(60, w / 7)), y = Math.max(0, Math.min(48, h / 10)), padding = { top: y, bottom: y, left: x, right: x };
   map.fitBounds(box, { padding, maxZoom: 10, bearing: map.getBearing(), pitch: map.getPitch(), duration: reducedMotion() ? 0 : duration });
 }
 
