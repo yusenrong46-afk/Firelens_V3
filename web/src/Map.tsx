@@ -3,14 +3,14 @@
  * them if its hosts answer. Where no map can be drawn, the same records are listed instead.
  */
 import type * as MapLibre from "maplibre-gl";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import "./map.css";
 import type { FeatureProps, MapData, Place } from "./api";
 import { addBackground, CLICKABLE, firstStyle, fonts, ICONS, rasterise, recordData, TERRAIN } from "./mapStyle";
 import { Icon } from "./icons";
 import type { Cover } from "./ui";
 
-export type Focus = { refs: string[]; at?: Place; km?: number; n: number };
+export type Focus = { refs: string[]; at?: Place; km?: number; n: number; province?: boolean };
 export type Site = { id: string; n: number; name: string; lat: number; lon: number; level: string };
 type Props = {
   data: MapData | null; focus: Focus | null; pin: Place | null; saved: Place[];
@@ -26,6 +26,8 @@ type Props = {
   onTap?: () => void;
   /** Whether the map could not be drawn. */
   onBroken?: (broken: boolean) => void;
+  /** A control of the page's own, at the foot of the map with the credit. */
+  children?: ReactNode;
 };
 type Gl = { ml: typeof MapLibre; map: MapLibre.Map };
 type Official = MapData["features"][number];
@@ -410,7 +412,8 @@ export function FireMap(props: Props) {
   useEffect(() => { // a new focus moves the map, once; a focus on nothing shows all the sites again
     const map = gl.current?.map;
     if (!map || !focus || flown.current === focus.n) return;
-    const around = focusBox(focus, latest.current.data) ?? extent((latest.current.sites ?? []).map((s) => [s.lon, s.lat]));
+    const around = focus.province ? PROVINCE
+      : focusBox(focus, latest.current.data) ?? extent((latest.current.sites ?? []).map((s) => [s.lon, s.lat]));
     if (around) { flown.current = focus.n; aim(map, around); }
   }, [made, focus?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -529,6 +532,7 @@ export function FireMap(props: Props) {
           © <a href="https://openmaptiles.org/" {...LINK}>OpenMapTiles</a>, © <a href="https://www.openstreetmap.org/copyright" {...LINK}>OpenStreetMap contributors</a>.{" "}
           B.C. data: <a href="https://www2.gov.bc.ca/gov/content?id=A519A56BC2BF44E4A008B33FCF527F61" {...LINK}>Open Government Licence – B.C.</a>
         </p>
+        {props.children}
       </div>
     </div>
   );
