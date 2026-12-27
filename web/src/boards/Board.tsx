@@ -233,8 +233,9 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       <ul className="card rows todo">
         {view.board.tasks.map((t) => {
           const done = ticked[t.id] ?? !!t.done_at;
-          const by = person(t.done_by) ?? person(t.person) ?? "Nobody assigned";
-          const who = [view.board.sites.find((s) => s.id === t.site)?.name, by, t.done_at && done ? shortTime(t.done_at) : ""];
+          const site = view.board.sites.find((s) => s.id === t.site)?.name;
+          const by = person(t.done_by) ?? person(t.person) ?? (site ? "nobody assigned" : "Nobody assigned");
+          const who = [site, by, t.done_at && done ? shortTime(t.done_at) : ""];
           const words = <span>{t.text}<span className="soft">{who.filter(Boolean).join(", ")}</span></span>;
           return (
             <li key={t.id}>
