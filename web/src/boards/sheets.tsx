@@ -14,17 +14,18 @@ export function ChangeSheet({ build, asked, onApply, onCancel }: {
   const shown = build.shown!;
   const [words, setWords] = useState("");
   const [applying, setApplying] = useState(false);
-  useEffect(() => setWords(""), [shown]);
+  const lines = useRef<HTMLUListElement>(null);
+  useEffect(() => { setWords(""); lines.current?.focus(); }, [shown]); // what would change, before the button that applies it
   const busy = build.busy || applying;
   return (
     <Sheet title={shown.type === "preview" ? "Check this change" : "One question first"} onClose={onCancel}>
       <div className="change">
         <p className="quote">{asked}</p>
         {shown.type === "preview" ? (
-          <ul className="diff">
-            {shown.changes.map((line) => {
+          <ul className="diff" ref={lines} tabIndex={-1}>
+            {shown.changes.map((line, i) => {
               const at = line.indexOf(": ");
-              return <li key={line}><b>{line.slice(0, at)}</b><span>{line.slice(at + 2)}</span></li>;
+              return <li key={i}><b>{line.slice(0, at)}</b><span>{line.slice(at + 2)}</span></li>;
             })}
           </ul>
         ) : (
@@ -36,9 +37,9 @@ export function ChangeSheet({ build, asked, onApply, onCancel }: {
         {build.error && <p className="error" role="alert">{build.error}</p>}
         <div className="row">
           {shown.type === "preview"
-            ? <button type="button" className="primary" disabled={busy}
+            ? <button key="apply" type="button" className="primary" disabled={busy}
                 onClick={async () => { setApplying(true); await onApply(shown); setApplying(false); }}>Apply change</button>
-            : <button className="primary" disabled={busy} form="change-ask">Continue</button>}
+            : <button key="continue" className="primary" disabled={busy} form="change-ask">Continue</button>}
           <button type="button" onClick={onCancel}>Cancel</button>
         </div>
         {shown.type === "preview" && <p className="soft">You can undo this afterwards.</p>}

@@ -106,6 +106,16 @@ export function see(view: BoardView): Seen {
   return next;
 }
 
+/** A browser may print the address at the foot of a page, and a board's address holds its key: it is taken out until
+    the printing is over. Chromium reads the address before `beforeprint`, so its own menu is covered by `@page` in
+    boards.css; call this before `print()`. */
+export function hideKey(): void {
+  const { pathname, hash } = location;
+  if (!hash) return;
+  history.replaceState(history.state, "", pathname);
+  window.addEventListener("afterprint", () => history.replaceState(history.state, "", pathname + hash), { once: true });
+}
+
 export function forgetBoard(id: string): void {
   write(BOARDS, myBoards().filter((b) => b.id !== id));
   try { for (const source of ["live", "drill"]) localStorage.removeItem(seenKey(id, source)); } catch { /* nothing kept */ }

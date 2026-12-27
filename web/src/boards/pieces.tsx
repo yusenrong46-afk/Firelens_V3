@@ -143,7 +143,10 @@ export function MapPane({ data, sites, near, onSite }: {
   return (
     <div ref={pane} className={`pane ${off.length ? "chipped" : ""}`}>
       {off.length > 0 && (
-        <button type="button" className="offview" onClick={() => setFocus((f) => ({ refs: [], n: (f?.n ?? 0) + 1 }))}>
+        <button type="button" className="offview" onClick={() => {
+          setFocus((f) => ({ refs: [], n: (f?.n ?? 0) + 1 }));
+          pane.current?.querySelector("canvas")?.focus({ preventScroll: true }); // this button is about to go
+        }}>
           {offView(off)} <span>Show all</span>
         </button>
       )}

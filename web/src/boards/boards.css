@@ -189,7 +189,13 @@ table.draft th .soft { display: inline-block; }
   .board-page:not(:has(input[type="text"]:focus, textarea:focus)) > .split > .pane { height: 420px; }
 }
 
-@page { size: letter; margin: 0.5in; }
+/* Empty margin boxes take the place of the browser's own header and footer, which would print the board's address
+   and with it the key to the board. */
+@page {
+  size: letter; margin: 0.5in;
+  @top-left { content: " "; } @top-center { content: " "; } @top-right { content: " "; }
+  @bottom-left { content: " "; } @bottom-center { content: " "; } @bottom-right { content: " "; }
+}
 @media print {
   .board-page { display: block; height: auto; }
   .board-head, .column .bar, .scroll > :not(.map-strip), .offview span, .map-tools, .map-records, dialog { display: none !important; }

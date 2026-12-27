@@ -8,7 +8,7 @@ import {
 import { Drill, Num, Plate, Prompt, Sheet, Tag, Top, useCopy, EMERGENCY_INFO } from "../ui";
 import { Unavailable } from "./draft";
 import {
-  evacuationsDown, forgetBoard, keepBoard, lastSeen, myBoards, news, ordered, problems, see, shortTime, urgent, urgentRefs, type Seen,
+  evacuationsDown, forgetBoard, hideKey, keepBoard, lastSeen, myBoards, news, ordered, problems, see, shortTime, urgent, urgentRefs, type Seen,
 } from "./lib";
 import { MapPane, Steps, useBuild, useNarrow } from "./pieces";
 import { AddSiteSheet, ChangeSheet, LinkText, Message, PersonSheet, ShareSheet, SiteSheet, StepList, TaskSheet, TitleSheet } from "./sheets";
@@ -86,11 +86,15 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
   const change = useBuild();
   const viewToken = useRef("");
   const bar = useRef<HTMLDivElement>(null);
-  // Bumped when a sheet closes and what opened it is gone or disabled: focus goes to the change box.
+  // Bumped when what had the focus is gone or disabled: it goes to the change box, or the first button beside it.
   const [home, setHome] = useState(0);
-  useEffect(() => { if (home) bar.current?.querySelector("input")?.focus(); }, [home]);
+  useEffect(() => { if (home) (bar.current?.querySelector("input") ?? bar.current?.querySelector("button"))?.focus(); }, [home]);
   const edit = view?.role === "edit";
   useEffect(() => { getHealth().then(setHealth, () => {}); }, []);
+  useEffect(() => { // printing from the browser's own menu
+    window.addEventListener("beforeprint", hideKey);
+    return () => window.removeEventListener("beforeprint", hideKey);
+  }, []);
 
   if (gone) return <Missing id={id} />;
   if (!view) return <Waiting down={down} retry={load} />;
@@ -130,6 +134,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       if ((e as ApiError).status === 409) await load();
       setNotice({ text: (e as Error).message });
     }
+    goHome(); // the Undo button has gone
   };
   const tick = async (task: Task, done: boolean) => {
     setTicked((t) => ({ ...t, [task.id]: done }));
@@ -181,12 +186,12 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
 
   const plates = (plated.length > 0) && (
     <div className="plates" key="summary">
-      {plated.map((s) => (
+      {plated.map((s, i) => (
         <div key={s.id} className="plate-box" id={narrow ? `row-${s.id}` : undefined}>
           <Plate level={situation(s).level} word={situation(s).status} title={s.name}>
             <p>{[situation(s).act, noteFor(s)].filter(Boolean).join(" ")}</p>
           </Plate>
-          <button type="button" className="cover" aria-label={`Open ${s.name}`} onClick={() => setOpen({ kind: "site", id: s.id })} />
+          <button type="button" className="cover" autoFocus={all && i === 4} aria-label={`Open ${s.name}`} onClick={() => setOpen({ kind: "site", id: s.id })} />
         </div>
       ))}
       {inside.length > plated.length && <button type="button" className="all" onClick={() => setAll(true)}>Show all {inside.length}</button>}
@@ -309,7 +314,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
 
   const actions = (
     <>
-      <button type="button" onClick={() => window.print()}>Print</button>
+      <button type="button" onClick={() => { hideKey(); window.print(); }}>Print</button>
       {edit && !narrow && <button type="button" onClick={() => setOpen({ kind: "share" })}>Share</button>}
       <button type="button" className="primary" onClick={() => setOpen({ kind: "message" })}>Message tenants</button>
     </>
@@ -340,7 +345,7 @@ export function Board({ id, token, fresh, onFreshSeen, onDeleted }: {
       <div className="split">
         <main className="column">
           <div className="scroll">
-            {fresh && <JustSaved url={`${location.origin}/b/${id}#${token}`} onClose={onFreshSeen} />}
+            {fresh && <JustSaved url={`${location.origin}/b/${id}#${token}`} onClose={() => { onFreshSeen(); goHome(); }} />}
             {down && (
               <div className="stale" role="alert">
                 <p>{down}</p>

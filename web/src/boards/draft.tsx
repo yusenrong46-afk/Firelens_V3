@@ -96,7 +96,9 @@ export function Draft({ build, source, onSaved, onDiscard }: {
   const [correcting, setCorrecting] = useState(false);
   const [words, setWords] = useState("");
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setCorrecting(false); setWords(""); window.scrollTo?.(0, 0); }, [shown]);
+  // Each new question or preview is read from its heading. Nothing that saves has the focus when it arrives.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { setCorrecting(false); setWords(""); heading.current?.focus(); }, [shown]);
 
   const save = async (p: Preview) => {
     setSaving(true); build.setError("");
@@ -129,13 +131,13 @@ export function Draft({ build, source, onSaved, onDiscard }: {
       )}
       <div className="row">
         {preview
-          ? <button className="primary" disabled={busy} onClick={() => save(preview)}>Save board</button>
-          : <button className="primary" disabled={busy} form="ask">Continue</button>}
+          ? <button key="save" className="primary" disabled={busy} onClick={() => save(preview)}>Save board</button>
+          : <button key="continue" className="primary" disabled={busy} form="ask">Continue</button>}
         <button type="button" disabled={busy} aria-expanded={correcting} onClick={() => setCorrecting((c) => !c)}>Change something</button>
         <button type="button" className="quiet" onClick={onDiscard}>Discard</button>
       </div>
     </>}>
-      <h1>Check your board before it is saved</h1>
+      <h1 ref={heading} tabIndex={-1}>Check your board before it is saved</h1>
       {shown.type === "question" && (
         <Ask id="ask" key={shown.sites.map((s) => `${s.name} ${s.address}`).join()} question={shown}
           onAnswer={(choices) => { if (!build.busy) void build.run((on, signal) => answerBuild(shown, { choices }, on, signal)); }} />

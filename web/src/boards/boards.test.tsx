@@ -83,7 +83,7 @@ beforeEach(() => {
   }));
   history.replaceState(null, "", "/boards");
 });
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const openBoard = async (view?: BoardView) => {
   if (view) routes["GET /api/boards/abc"] = () => Response.json(view);
@@ -185,6 +185,7 @@ test("a question is answered by an offered place or a typed address, with nothin
   type("Address of Far Cabin", "1435 Water St, Kelowna");
   click("Continue");
   await screen.findByRole("button", { name: "Save board" });
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Check your board before it is saved" }));
   expect(sent("POST /api/build/d1/answer")[0]!.body).toEqual({ choices: { "Mill Street Lofts": offered[1], "Far Cabin": "1435 Water St, Kelowna" } });
 });
 
@@ -261,6 +262,7 @@ test("a typed change is listed before it is applied, can be undone, and keeps it
   click("Update");
   await screen.findByRole("dialog", { name: "Check this change" });
   expect(screen.getByText("Penticton office, Sam")).toBeTruthy();
+  expect(document.activeElement).toBe(document.querySelector(".diff"));
   expect(sent("POST /api/build")[0]).toMatchObject({ auth: "Bearer sekret", body: { text: "Add our office", board: "abc", version: 1 } });
   expect(sent("POST /api/build/d1/approve")).toHaveLength(0);
   click("Apply change");
@@ -326,6 +328,7 @@ test("a phone lists each building once, under the plates when it has one", async
   expect(list().getByText("Orchard House")).toBeTruthy();
   click("Show all 5");
   expect(document.querySelectorAll(".plate")).toHaveLength(5);
+  expect(document.activeElement).toBe(document.querySelectorAll(".plate-box .cover")[4]); // the one that appeared
   expect(list().getAllByRole("listitem")).toHaveLength(1);
 });
 
@@ -359,6 +362,67 @@ test("a building that moved, or cannot be checked, has no news", () => {
   expect(news(last, situation("inside_order"))).toContain("New since");
   expect(news(last, situation("unknown"))).toBe("");
   expect(news(last, situation("inside_order", { place: { ...spot, lat: 50 } }))).toBe("");
+});
+
+test("on a saved board a building is added, with a choice of places, and the board renamed", async () => {
+  const candidates = [{ label: "210 Mill St, Nelson, BC", lat: 49.5, lon: -117.3, exact: true }];
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false });
+  routes["POST /api/boards/abc/ops"] = (call) => (call.body.ops.at(-1).op === "add_site" && !call.body.ops.at(-1).spot
+    ? refuse(422, "No single B.C. match for “210 Mill St”.", { candidates })
+    : Response.json({ ...boardView(), version: call.body.version + 1 }));
+  await openBoard();
+  click("Okanagan Property Care");
+  type("Name of this board", "Okanagan Care");
+  click("Save");
+  await waitFor(() => expect(sent("POST /api/boards/abc/ops")[0]?.body.ops).toEqual([{ op: "set_title", title: "Okanagan Care" }]));
+  fireEvent.click(await screen.findByRole("button", { name: "Add a building" }));
+  type("Building name", "Depot");
+  type("Address or community", "210 Mill St");
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Add building" }));
+  fireEvent.click(await screen.findByRole("button", { name: candidates[0]!.label }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(sent("POST /api/boards/abc/ops")[2]!.body).toEqual({
+    version: 2, ops: [{ op: "add_site", name: "Depot", address: "210 Mill St", detail: "", spot: candidates[0] }] });
+});
+
+test("without the assistant, removing something leaves the focus beside Undo", async () => {
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false });
+  routes["POST /api/boards/abc/ops"] = () => Response.json({ ...boardView(), version: 2 });
+  await openBoard();
+  await screen.findByText("The assistant is off.");
+  click("Change task: Call tenants");
+  click("Remove task");
+  click("Remove it");
+  await screen.findByText("Removed.");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo" }));
+  expect(sent("POST /api/boards/abc/ops")[0]!.body.ops).toEqual([{ op: "remove_task", task: "t1" }]);
+});
+
+test("records are fetched again every five minutes, and a failed fetch keeps what is shown and says how old it is", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await openBoard();
+  routes["GET /api/boards/abc"] = () => { throw new TypeError("offline"); };
+  await act(() => vi.advanceTimersByTimeAsync(300_000));
+  expect(sent("GET /api/boards/abc")).toHaveLength(2);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/unreachable.*Showing records from Aug 14, 2026, 10:00 B\.C\. time, loaded at/s);
+  expect(screen.getByText("Lakeview Apartments", { selector: "button" })).toBeTruthy();
+  routes["GET /api/boards/abc"] = () => Response.json(boardView());
+  click("Try again");
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+test("the board's key is not in the address while the page is printed", async () => {
+  const atPrint: string[] = [];
+  vi.stubGlobal("print", () => atPrint.push(location.hash));
+  await openBoard();
+  click("Print");
+  expect(atPrint).toEqual([""]);
+  fireEvent(window, new Event("afterprint"));
+  expect(location.hash).toBe("#sekret");
+  fireEvent(window, new Event("beforeprint")); // the browser's own menu
+  expect(location.hash).toBe("");
+  fireEvent(window, new Event("afterprint"));
+  expect(location.pathname + location.hash).toBe("/b/abc#sekret");
 });
 
 test("the message is the official one, with the person's note under it", async () => {
