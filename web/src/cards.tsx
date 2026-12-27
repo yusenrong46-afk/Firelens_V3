@@ -116,7 +116,7 @@ function Official({ s, data, slim }: { s: Situation; data: MapData | null; slim:
   const updated = data?.features.find((f) => f.properties.ref === from?.ref)?.properties.updated;
   return (
     <Plate level={s.level} word={s.status} label={label}>
-      <h2>{s.act}</h2>
+      <h2 className="act">{s.act}</h2>
       <p>{inside(s) ? s.covering : s.headline}</p>
       <div className="end">
         {updated && <span>Updated {updated}</span>}

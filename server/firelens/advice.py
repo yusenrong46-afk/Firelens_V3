@@ -101,7 +101,7 @@ def notices(s: Situation) -> list[str]:
         if view.skipped:
             out.append(f"{view.skipped} {names[layer].lower()} record(s) could not be read and are not shown.")
     if not s.place.exact:
-        out.append(f"Checked from the centre of {s.place.label}. Drop a pin to check your exact spot.")
+        out.append(f"Checked from the centre of {s.place.label}, not your exact spot.")
     if s.level not in (Level.ORDER, Level.ALERT):
         out.append("Official records can lag. This is not a statement that anywhere is safe.")
     return out

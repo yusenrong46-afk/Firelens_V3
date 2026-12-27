@@ -9,7 +9,8 @@ family, or a place saved to check again.
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
 no AI. The agent and the board builder have been evaluated live on invented fires (below). Boards, for
-people who look after several buildings, can be built from a sentence through the API but have no screens yet. Nobody outside the project has used it yet.
+people who look after several buildings, are at `/boards`: describe them in a sentence or add them one by one.
+Nobody outside the project has used it yet.
 
 ## Run it
 

@@ -13,7 +13,7 @@
 }
 :root {
   --ink: #15181c; --soft: #59606a; --fill: #15181c0d; --press: #15181c17; --line: #15181c17; --blue: #0a5bc4;
-  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed;
+  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed; --wash: #f1f3f3; --paper: #fff;
   --ring: 0 0 0 1px var(--line);
   --lift: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 6px 18px -6px #15221c47;
   --float: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 18px 48px -12px #15221c52;
@@ -21,7 +21,8 @@
   -webkit-font-smoothing: antialiased; color: var(--ink); background: #fff;
 }
 * { box-sizing: border-box; }
-body, h1, h2, h3, p, ul, ol, dialog { margin: 0; padding: 0; }
+body, h1, h2, h3, p, ul, ol, fieldset, dialog { margin: 0; padding: 0; }
+fieldset { border: 0; min-width: 0; }
 ul, ol { list-style: none; }
 h1 { font-size: 42px; line-height: 1.04; letter-spacing: -.042em; font-weight: 600; text-wrap: balance; }
 h2 { font-size: 22px; line-height: 1.25; letter-spacing: -.025em; font-weight: 600; text-wrap: balance; }
@@ -47,10 +48,15 @@ button.primary, .button.primary, button[aria-pressed="true"] { background: var(-
 button.primary:hover:not(:disabled), .button.primary:hover, button[aria-pressed="true"]:hover:not(:disabled) { background: #30353b; color: #fff; }
 .button.primary, button.primary { padding-right: 18px; }
 button.round { flex: none; width: 44px; padding: 0; }
+button.quiet { padding: 0 4px; background: none; color: var(--blue); text-decoration: underline; }
+button.danger { color: var(--order); }
 input[type="text"], input:not([type]), select, textarea {
   font: inherit; color: inherit; background: #fff; border: 0; border-radius: 14px; box-shadow: var(--ring);
 }
 input[type="text"], input:not([type]), select { min-height: 44px; padding: 0 14px; }
+textarea { width: 100%; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+input[type="radio"] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 input[type="checkbox"] {
   appearance: none; flex: none; width: 26px; height: 26px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px #868d96; cursor: pointer;
 }
@@ -69,12 +75,12 @@ input[type="checkbox"]:checked {
   position: absolute; z-index: 3; top: 16px; bottom: 16px; left: 16px; width: var(--panel); display: flex; flex-direction: column;
   overflow: clip; border-radius: 32px; background: var(--glass); backdrop-filter: blur(30px) saturate(1.6); box-shadow: var(--float);
 }
-.scroll {
+.panel > .scroll {
   position: relative; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; padding: 6px 20px 12px;
   overflow-wrap: anywhere; scroll-padding-block: 8px 24px; scrollbar-width: thin; scrollbar-color: #15181c33 transparent;
   mask-image: linear-gradient(#0000, #000 6px, #000 calc(100% - 14px), #0000);
 }
-.foot { flex: none; padding: 0 12px 12px; }
+.panel > .foot { flex: none; padding: 0 12px 12px; }
 
 .head { display: flex; flex: none; align-items: center; gap: 10px; padding: 14px 14px 10px 20px; }
 .brand { display: flex; flex: 1; align-items: center; gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.02em; }
@@ -83,29 +89,35 @@ input[type="checkbox"]:checked {
 .app .head .fresh:hover { background: var(--fill); }
 .head nav { display: flex; padding: 4px; border-radius: 22px; background: var(--fill); }
 .head nav a { position: relative; display: flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 500; color: var(--soft); text-decoration: none; }
-.head nav a::before, .danger a::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px target */
+.head nav a::before, .dial a::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px target */
 .head nav a[aria-current] { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px #15181c29; }
 
-.danger { display: flex; width: fit-content; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: var(--glass); box-shadow: var(--lift); font-size: 15px; white-space: nowrap; }
-.danger .ask { margin-right: -6px; }
-.danger a { position: relative; display: flex; align-items: center; height: 36px; color: var(--ink); font-weight: 600; text-decoration: none; }
-.danger .call .icon { display: none; }
-.danger .info { gap: 4px; padding: 0 10px 0 14px; border-radius: 18px; background: var(--fill); font-weight: 500; }
+.dial { display: flex; width: fit-content; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: var(--glass); box-shadow: var(--lift); font-size: 15px; white-space: nowrap; }
+.dial .ask { margin-right: -6px; }
+.dial a { position: relative; display: flex; align-items: center; height: 36px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.dial .call .icon { display: none; }
+.dial .info { gap: 4px; padding: 0 10px 0 14px; border-radius: 18px; background: var(--fill); font-weight: 500; }
 
 .drill { display: flex; width: fit-content; align-items: center; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: var(--lift); }
 .drill span { display: none; }
-.app > .danger, .app > .drill { position: absolute; z-index: 10; }
-:not(.app) > .head + .danger { margin-left: 20px; }
-.app > .danger { top: 16px; right: 16px; }
+.app > .dial, .app > .drill { position: absolute; z-index: 10; }
+.app > .dial { top: 16px; right: 16px; }
 .app > .drill { top: 20px; left: calc(var(--panel) + 32px); }
+
+/* A page without the map behind it puts the same pieces in the flow. */
+:not(.app) > .drill { margin: 10px 20px 0; }
+.sheet > .drill { margin: 0 0 12px; }
+.masthead { display: flex; flex-wrap: wrap; align-items: center; }
+.masthead > .head { flex: 1; }
+.masthead > .dial { flex-wrap: wrap; height: auto; min-height: 48px; margin: 8px 14px; box-shadow: var(--ring); }
 
 /* The ask box, also used to change a board in words. */
 .prompt {
-  display: grid; grid-template: "box box box" "tool . send" / auto 1fr auto; align-items: end; padding: 14px 8px 8px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; padding: 14px 8px 8px;
   border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px #15181c1a, 0 10px 30px -10px #15221c3d;
 }
 .prompt:has(textarea:focus-visible) { box-shadow: 0 0 0 2px var(--blue), 0 10px 30px -10px #15221c3d; }
-.prompt .grow { grid-area: box; padding: 0 12px 10px; }
+.prompt .grow { flex: 1 0 100%; padding: 0 12px 10px; }
 /* A text area as tall as its words: a hidden copy of them gives the row its height. */
 .grow { display: grid; min-width: 0; }
 .grow > textarea, .grow::after {
@@ -116,11 +128,19 @@ input[type="checkbox"]:checked {
 .prompt .grow > textarea, .prompt .grow::after { max-height: 5lh; }
 .prompt textarea::placeholder { color: var(--soft); opacity: 1; }
 .prompt textarea:focus { outline: none; } /* the box shows it */
-.prompt > button:not(.send) { grid-area: tool; justify-self: start; gap: 6px; padding: 0 16px 0 10px; background: none; color: var(--soft); font-size: 14px; font-weight: 500; }
+.prompt > button:not(.send) { gap: 6px; padding: 0 16px 0 10px; background: none; color: var(--soft); font-size: 14px; font-weight: 500; }
 .prompt > button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.prompt > .send { grid-area: send; width: 44px; padding: 0; background: var(--ink); color: #fff; }
-.prompt > .send:hover { background: #30353b; color: #fff; }
+form.prompt > button.send { width: 44px; min-height: 44px; margin-left: auto; padding: 0; background: var(--ink); color: #fff; } /* a page's own rules must not stretch it */
+form.prompt > button.send:hover { background: #30353b; color: #fff; }
 .send .stop { width: 14px; height: 14px; border-radius: 4px; background: currentColor; }
+
+/* In a list, only an order and an alert are coloured. */
+.tag { font-weight: 600; }
+.tag.inside_order, .tag.inside_alert { display: inline-block; padding: 1px 10px; border-radius: 12px; background: var(--order); color: #fff; }
+.tag.inside_alert { background: var(--alert); color: var(--ink); }
+.checks li { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--line); }
+.checks label { display: flex; flex: 1; gap: 12px; cursor: pointer; }
+.checks li > .soft { flex: none; }
 
 /* An official status. White, unless the place is under an order or alert, or could not be checked. */
 .plate { padding: 16px 18px 18px; border-radius: 26px; background: #fff; box-shadow: var(--ring), 0 10px 26px -16px #15221c4d; }
@@ -131,7 +151,8 @@ input[type="checkbox"]:checked {
 .plate.inside_order { background: var(--order); box-shadow: 0 14px 30px -14px #ae123099; }
 .plate.inside_alert { background: var(--alert); color: var(--ink); box-shadow: 0 14px 30px -14px #b8860099; }
 .plate:is(.inside_order, .inside_alert, .unknown) .word { margin: 0; color: inherit; }
-.plate:is(.inside_order, .inside_alert, .unknown) h2 { margin: 10px 0 6px; font-size: 34px; line-height: 1.05; font-weight: 650; letter-spacing: -.035em; text-wrap: balance; }
+.plate:is(.inside_order, .inside_alert, .unknown) h2 { margin: 6px 0 2px; }
+.plate h2.act { margin: 10px 0 6px; font-size: 34px; line-height: 1.05; font-weight: 650; letter-spacing: -.035em; text-wrap: balance; }
 .plate .end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; font-size: 13px; line-height: 1.35; }
 .plate .end span { flex: 1 1 130px; max-width: 160px; }
 .plate .end a { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-left: auto; padding: 0 12px 0 18px; border-radius: 22px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
@@ -167,8 +188,8 @@ input[type="checkbox"]:checked {
   .grab:hover:not(:disabled) { background: none; }
   .grab:focus-visible { outline-offset: -3px; }
   .grab span { width: 40px; height: 5px; border-radius: 3px; background: #15181c38; }
-  .scroll { padding: 0 16px 8px; scroll-padding-block: 4px 20px; mask-image: linear-gradient(#000 calc(100% - 10px), #0000); }
-  .foot { padding: 0 12px 10px; }
+  .panel > .scroll { padding: 0 16px 8px; scroll-padding-block: 4px 20px; mask-image: linear-gradient(#000 calc(100% - 10px), #0000); }
+  .panel > .foot { padding: 0 12px 10px; }
 
   .app > .head { position: absolute; z-index: 10; top: 14px; left: 14px; gap: 8px; padding: 0; }
   .app > .head .brand, .app > .head nav a { height: 44px; border-radius: 22px; background: var(--glass); box-shadow: var(--lift); font-size: 15px; font-weight: 550; color: var(--ink); }
@@ -180,27 +201,27 @@ input[type="checkbox"]:checked {
   .app > .head nav { padding: 0; background: none; }
   .app > .head nav a { padding: 0 16px; }
   .app > .head nav a[aria-current] { display: none; }
-  .app > .danger { top: 14px; right: 14px; gap: 0; height: 44px; padding: 0; }
-  .app > .danger :is(.ask, .info) { display: none; }
-  .app > .danger .call { gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 22px; font-weight: 550; }
-  .app > .danger .call .icon { display: block; }
+  .app > .dial { top: 14px; right: 14px; gap: 0; height: 44px; padding: 0; }
+  .app > .dial :is(.ask, .info) { display: none; }
+  .app > .dial .call { gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 22px; font-weight: 550; }
+  .app > .dial .call .icon { display: block; }
   .app > .drill { top: 66px; left: 14px; height: 32px; padding: 0 13px; font-size: 13px; }
 
-  .prompt { grid-template: "tool box send" / auto minmax(0, 1fr) auto; gap: 2px; padding: 6px; }
-  .prompt .grow { padding: 10px 1px; } /* one line sits level with the buttons */
-  .prompt > button:not(.send) { width: 44px; padding: 0; font-size: 0; }
+  .prompt { flex-wrap: nowrap; gap: 2px; padding: 6px; }
+  .prompt .grow { flex: 1; padding: 10px 1px; } /* one line sits level with the buttons */
+  .prompt > button:not(.send) { order: -1; width: 44px; padding: 0; font-size: 0; }
   .prompt > :is(button:not(.send)) .icon { width: 22px; height: 22px; }
-  .plate:is(.inside_order, .inside_alert, .unknown) h2 { font-size: min(34px, 8.8vw); } /* "EmergencyInfoBC." must not break */
+  .plate h2.act { font-size: min(34px, 8.8vw); } /* "EmergencyInfoBC." must not break */
   .sheet { min-height: 100dvh; padding: 16px; border-radius: 0; }
 }
 @media (max-width: 359px) { .app > .head .brand .name { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } .app > .head .brand { padding: 0 9px; } }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .panel, .danger, .app > .head .brand, .app > .head nav a { background: #fbfcfa; backdrop-filter: none; }
+  .panel, .dial, .app > .head .brand, .app > .head nav a { background: #fbfcfa; backdrop-filter: none; }
 }
 @media (prefers-contrast: more) { :root { --soft: #2c3138; --line: #15181c73; } }
 @media (forced-colors: active) {
-  .panel, .card, .plate, .prompt, button, .danger, .drill { border: 1px solid; }
+  .panel, .card, .plate, .prompt, button, .dial, .drill { border: 1px solid; }
   input[type="checkbox"] { appearance: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -208,7 +229,7 @@ input[type="checkbox"]:checked {
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 @media print {
-  .head, .danger { display: none; }
-  .drill { height: auto; background: none; color: var(--ink); border: 2px solid; white-space: normal; box-shadow: none; }
+  .head, .dial { display: none; }
+  .drill { height: auto; margin-inline: 0; background: none; color: var(--ink); border: 2px solid; white-space: normal; box-shadow: none; }
   .drill span { display: inline; }
 }

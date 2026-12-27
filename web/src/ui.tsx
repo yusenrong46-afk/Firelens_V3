@@ -1,7 +1,7 @@
 /** The pieces the map page and the boards page share. */
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Level } from "./api";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { Level, Situation } from "./api";
 import { Icon, type IconName } from "./icons";
 
 export const EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/";
@@ -32,7 +32,7 @@ export function Head({ on, children }: { on: "map" | "boards"; children?: ReactN
 /** Always on screen: the number to call, and where orders and alerts are official. */
 export function Danger() {
   return (
-    <p className="danger">
+    <p className="dial">
       <span className="ask">In danger? </span>
       <a className="call" href="tel:911" aria-label="In danger? Call 911"><Icon name="phone" size={18} weight={1.9} />Call 911</a>
       <a className="info" href={EMERGENCY_INFO} {...OUT}>EmergencyInfoBC<Icon name="out" size={18} /></a>
@@ -40,7 +40,8 @@ export function Danger() {
   );
 }
 
-export const Top = ({ on }: { on: "map" | "boards" }) => <><Head on={on} /><Danger /></>;
+/** The two in one row, for a page that has no map behind it. */
+export const Top = ({ on }: { on: "map" | "boards" }) => <div className="masthead"><Head on={on} /><Danger /></div>;
 
 /** How much of each edge of a map something lies over. */
 export type Cover = { top: number; right: number; bottom: number; left: number };
@@ -129,22 +130,25 @@ export const SIGN: Record<Level, IconName> = {
 };
 
 /** The block that says an official status: red for an order, yellow for an alert, ink when it could not be checked. */
-export function Plate({ level, word, label, children }: { level: Level; word: string; label?: string; children?: ReactNode }) {
+export function Plate({ level, word, title, label, children }: { level: Level; word: string; title?: string; label?: string; children?: ReactNode }) {
   return (
     <section className={`plate ${level}`} aria-label={label}>
       <p className="word"><Icon name={SIGN[level]} size={20} weight={1.9} />{word}</p>
+      {title && <h2>{title}</h2>}
       {children}
     </section>
   );
 }
 
+export const Tag = ({ of }: { of: Situation }) => <span className={`tag ${of.level}`}>{of.status}</span>;
 export const Num = ({ n, level }: { n: number; level?: Level }) => <span className={`num ${level ?? ""}`}>{n}</span>;
 
 /** A dialog over the page. It opens when it is rendered; Escape and Close both call `onClose`. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
+  // A layout effect: closing while the dialog is still in the page is what returns focus to where it was.
+  useLayoutEffect(() => {
     const dialog = box.current!;
     dialog.showModal();
     return () => dialog.close();
