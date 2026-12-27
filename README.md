@@ -4,6 +4,10 @@
 records say, and leave with something done: a checklist for your household, a message to your
 family, or a place saved to check again.
 
+[![Watch the 80-second film: a map of Peachland with a fire in the hills above it, and the question “Should I be worried?”](docs/media/firelens-poster.jpg)](docs/media/firelens.mp4)
+
+**[Watch the 80-second film](docs/media/firelens.mp4)** (with sound and captions). The fire in it is invented.
+
 > An independent project, not an emergency service. In danger, call 911. For orders and alerts, use
 > [EmergencyInfoBC](https://www.emergencyinfobc.gov.bc.ca/) and your local authority.
 
@@ -31,21 +35,13 @@ Boards need Postgres: set `DATABASE_URL`, then run `python -m firelens.db migrat
 
 ## How a question is answered
 
-```mermaid
-flowchart LR
-  Q[Question] --> N[Mistral 5 Nano]
-  N -->|general question| G[(Approved guidance)]
-  G --> C
-  N -->|a place, or what is happening now| F[Mistral 5 Flash]
-  F <--> K[8 tools]
-  K <--> R[(Official records)]
-  K --> M[Map, checklist, message]
-  F --> C[Slots filled and checked by code]
-  C -->|failed twice, or Flash is down| S[Claude Sonnet 5.6]
-  S <--> K
-  S --> C
-  C --> A[Answer]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
+  <img src="docs/media/how-it-works-light.svg" width="760" alt="How FireLens answers, in six steps. You ask: I’m in Peachland, should I be worried? AI asks for a tool. Code measures the official records: inside an evacuation order, so the card says Leave now. AI writes a sentence with a blank. Code checks the sentence and fills the blank from the record. You decide what to do.">
+</picture>
+
+Mistral 5 Nano reads each question first. General questions it answers from approved guidance; anything about a place, or about
+now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or two of its drafts fail the checks, Claude Sonnet 5.6 takes over.
 
 - **Code decides what is official.** Whether a point is inside an order or alert, every distance and
   every size is computed in [`situation.py`](server/firelens/situation.py). The status card is written by code

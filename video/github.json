@@ -4,9 +4,25 @@
     { "id": "ask", "who": "person", "lines": [
       { "text": "Imagine a wildfire in the hills above your town." },
       { "text": "You want to know one thing: should I be worried?" } ] },
-    { "id": "answer", "who": "person", "lines": [
+    { "id": "answer", "who": "person", "cut": true, "lines": [
       { "text": "FireLens is a wildfire map for B.C. that answers questions.", "say": "FireLens is a wildfire map for British Columbia that answers questions." },
       { "text": "It checks the official records, and tells you what they say about your place.", "who": "code" },
-      { "text": "In this drill, an evacuation order covers Peachland. So the first words are: leave now.", "who": "code" } ] }
+      { "text": "In this drill, an evacuation order covers Peachland. So the first words are: leave now.", "who": "code" } ] },
+    { "id": "act", "who": "person", "cut": true, "lines": [
+      { "text": "Then it helps you act. A checklist for your household." },
+      { "text": "A message for your sister." },
+      { "text": "And if you look after several buildings, one board for all of them." } ] },
+    { "id": "blank", "who": "ai", "lines": [
+      { "text": "AI can sound sure and be wrong. So here, code supplies the facts." },
+      { "text": "AI writes a sentence with a blank in it." },
+      { "text": "Code checks the official record, and fills the blank in.", "who": "code" } ] },
+    { "id": "missing", "who": "code", "cut": true, "lines": [
+      { "text": "And when a record can't be loaded, FireLens says so. Missing is never shown as none." } ] },
+    { "id": "try", "who": "person", "lines": [
+      { "text": "You can try it on your own computer, with invented fires. It's free, because AI starts switched off." },
+      { "text": "Download the code, then run make setup, and make drill." } ] },
+    { "id": "limits", "who": "person", "real": true, "lines": [
+      { "text": "FireLens is an early, independent project. It is not an emergency service." },
+      { "text": "In danger, call 911.", "say": "In danger, call nine one one." } ] }
   ]
 }

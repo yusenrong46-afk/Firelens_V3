@@ -1,0 +1,11 @@
+{
+  "about": "What the film shows or says that came from somewhere else. scripts/facts.mjs checks it. `text` must appear in `file`, spacing aside.",
+  "facts": [
+    { "says": "make setup, make drill", "file": "Makefile", "text": "drill: build\n\tFIRELENS_SOURCE=drill" },
+    { "says": "Python 3.12+, uv and Node 22", "file": "README.md", "text": "Needs Python 3.12+, [uv](https://docs.astral.sh/uv/) and Node 22." },
+    { "says": "127.0.0.1:8000", "file": "README.md", "text": "Open http://127.0.0.1:8000." },
+    { "says": "AI starts switched off", "file": "server/firelens/settings.py", "text": "os.environ.get(\"FIRELENS_AI\", \"off\") == \"on\"" },
+    { "says": "Record 901: Order, Drill Regional District, Drill Ridge Wildfire", "file": "server/firelens/data/drill.json", "text": "\"EMRG_OAA_SYSID\": 901, \"EVENT_NAME\": \"Drill Ridge Wildfire\", \"ORDER_ALERT_NAME\": \"Drill Ridge Wildfire\", \"ORDER_ALERT_STATUS\": \"Order\", \"ISSUING_AGENCY\": \"Drill Regional District\"" },
+    { "says": "An independent project, not an emergency service. In danger, call 911.", "file": "README.md", "text": "An independent project, not an emergency service. In danger, call 911." }
+  ]
+}

@@ -52,7 +52,7 @@ function Rail({ scenes, frames }: { scenes: Placed[]; frames: number }) {
       <div style={{ position: "absolute", left: 250, right: 250, height: 150, display: "flex", alignItems: "center", justifyContent: "center", color: INK, fontSize: 46, fontWeight: 600, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>{caption}</div>
       {!scene.real && (
         <div style={{ position: "absolute", right: 64, height: 150, display: "flex", flexDirection: "column", justifyContent: "center", textAlign: "right", fontSize: 24, color: SOFT }}>
-          <b style={{ color: INK }}>Invented drill</b>not a real fire
+          <b style={{ color: INK }}>Invented drill</b>not a real fire{scene.cut && <><br />waits shortened</>}
         </div>
       )}
     </div>

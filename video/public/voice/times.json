@@ -18,5 +18,49 @@
  "answer/2": {
   "file": "0b4666210e1c.wav",
   "seconds": 6.125
+ },
+ "act/0": {
+  "file": "ab1fff230ccb.wav",
+  "seconds": 3.45
+ },
+ "act/1": {
+  "file": "22b28bc12a0f.wav",
+  "seconds": 2.05
+ },
+ "act/2": {
+  "file": "29987d91636f.wav",
+  "seconds": 4.275
+ },
+ "blank/0": {
+  "file": "b1b58fbeacfb.wav",
+  "seconds": 4.825
+ },
+ "blank/1": {
+  "file": "6e8ba7c56226.wav",
+  "seconds": 2.75
+ },
+ "blank/2": {
+  "file": "a1c4974fd1f4.wav",
+  "seconds": 3.65
+ },
+ "missing/0": {
+  "file": "bdea1024c56b.wav",
+  "seconds": 5.575
+ },
+ "try/0": {
+  "file": "63342251a5b9.wav",
+  "seconds": 6.725
+ },
+ "try/1": {
+  "file": "3ef44936f81a.wav",
+  "seconds": 3.7
+ },
+ "limits/0": {
+  "file": "5a2827cf4616.wav",
+  "seconds": 5.875
+ },
+ "limits/1": {
+  "file": "537b83104d82.wav",
+  "seconds": 2.725
  }
 }

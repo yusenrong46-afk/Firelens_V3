@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" role="img" aria-label="How FireLens answers, in six steps. You ask: I’m in Peachland, should I be worried? AI asks for a tool to check Peachland. Code measures the official records and finds that Peachland is inside an evacuation order, so the card says: Leave now. AI writes a sentence with a blank where the issuer belongs. Code checks the sentence and fills the blank with Drill Regional District. You decide what to do. The example is an invented drill." font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title>How FireLens answers</title><rect width="1000" height="800" fill="#ffffff"/>
+<path d="M190 70V192" stroke="#0a5bc4" stroke-width="12"/>
+<path d="M190 192V314" stroke="#15181c" stroke-width="12"/>
+<path d="M190 314V436" stroke="#0a5bc4" stroke-width="12"/>
+<path d="M190 436V558" stroke="#15181c" stroke-width="12"/>
+<path d="M190 558V680" stroke="#ae1230" stroke-width="12"/>
+<circle cx="190" cy="70" r="17" fill="#ffffff" stroke="#ae1230" stroke-width="10"/>
+<text x="144" y="80" text-anchor="end" font-size="30" font-weight="700" fill="#ae1230">You</text>
+<text x="240" y="73" font-size="33" font-weight="700" fill="#15181c">You ask</text>
+<text x="240" y="115" font-size="26" fill="#565f69">“I’m in Peachland, should I be worried?”</text>
+<circle cx="190" cy="192" r="17" fill="#ffffff" stroke="#0a5bc4" stroke-width="10"/>
+<text x="144" y="202" text-anchor="end" font-size="30" font-weight="700" fill="#0a5bc4">AI</text>
+<text x="240" y="195" font-size="33" font-weight="700" fill="#15181c">AI asks for a tool</text>
+<text x="240" y="237" font-size="24" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#565f69">check_place(&quot;Peachland&quot;)</text>
+<circle cx="190" cy="314" r="17" fill="#ffffff" stroke="#15181c" stroke-width="10"/>
+<text x="144" y="324" text-anchor="end" font-size="30" font-weight="700" fill="#15181c">Code</text>
+<text x="240" y="317" font-size="33" font-weight="700" fill="#15181c">Code measures the official records</text>
+<text x="240" y="359" font-size="26" fill="#565f69">Inside an evacuation order. The card says: Leave now.</text>
+<circle cx="190" cy="436" r="17" fill="#ffffff" stroke="#0a5bc4" stroke-width="10"/>
+<text x="144" y="446" text-anchor="end" font-size="30" font-weight="700" fill="#0a5bc4">AI</text>
+<text x="240" y="439" font-size="33" font-weight="700" fill="#15181c">AI writes a sentence with a blank</text>
+<text x="240" y="481" font-size="26" fill="#565f69">An evacuation order from</text><rect x="556" y="454" width="290" height="37" fill="#ffe27a"/><text x="568" y="480" font-size="22" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#15181c">{{evac:901.issuer}}</text>
+<circle cx="190" cy="558" r="17" fill="#ffffff" stroke="#15181c" stroke-width="10"/>
+<text x="144" y="568" text-anchor="end" font-size="30" font-weight="700" fill="#15181c">Code</text>
+<text x="240" y="561" font-size="33" font-weight="700" fill="#15181c">Code checks the sentence and fills the blank</text>
+<text x="240" y="603" font-size="26" fill="#565f69">An evacuation order from <tspan font-weight="700" fill="#15181c" text-decoration="underline">Drill Regional District</tspan></text>
+<circle cx="190" cy="680" r="17" fill="#ffffff" stroke="#ae1230" stroke-width="10"/>
+<text x="144" y="690" text-anchor="end" font-size="30" font-weight="700" fill="#ae1230">You</text>
+<text x="240" y="683" font-size="33" font-weight="700" fill="#15181c">You decide what to do</text>
+<text x="240" y="725" font-size="26" fill="#565f69">With a checklist, a message to send, or a place to watch</text>
+<text x="240" y="776" font-size="21" fill="#565f69">Example from an invented drill, not a real fire.</text></svg>

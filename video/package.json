@@ -7,7 +7,7 @@
     "studio": "remotion studio src/index.ts",
     "voice": "node scripts/voice.mjs github.json public/voice",
     "render": "remotion render src/index.ts github out/firelens.mp4",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit && node scripts/facts.mjs facts.json github.json"
   },
   "dependencies": {
     "@fontsource-variable/libre-franklin": "6.0.1",

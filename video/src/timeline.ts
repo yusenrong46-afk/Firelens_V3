@@ -1,8 +1,8 @@
 /** Turns a script and the length of each spoken line into frames. */
 import type { Who } from "./look";
 export type Line = { text: string; say?: string; who?: Who };
-/** `real` marks the few scenes that show nothing from the invented drill. */
-export type SceneText = { id: string; who: Who; chapter?: string; real?: boolean; lines: Line[] };
+/** `real`: nothing here comes from the invented drill. `cut`: the app is shown answering faster than it did. */
+export type SceneText = { id: string; who: Who; chapter?: string; real?: boolean; cut?: boolean; lines: Line[] };
 export type Script = { title: string; scenes: SceneText[] };
 export type Times = Record<string, { file: string; seconds: number }>;
 export type Beat = Line & { who: Who; at: number; frames: number; file?: string };

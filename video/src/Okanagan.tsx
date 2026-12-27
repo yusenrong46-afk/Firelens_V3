@@ -39,6 +39,7 @@ type Props = {
   width?: number; height?: number; camera: Camera; fire?: number; orderIn?: number; alertIn?: number; distance?: number; dim?: number;
   children?: ReactNode; credit?: boolean;
 };
+export const Credit = () => <div style={{ position: "absolute", right: 0, bottom: 5, background: "#ffffffd9", padding: "5px 14px", fontSize: 18, color: INK }}>Terrain Tiles, OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors</div>;
 export function Okanagan({ width = 1920, height = 930, camera, fire = 1, orderIn = 1, alertIn = 1, distance = 0, dim = 0, credit = true, children }: Props) {
   const { zoom } = camera, s = 1 / zoom;
   const within = (n: number, view: number, size: number) => Math.max(view / 2 / zoom, Math.min(size - view / 2 / zoom, n)); // never past the map's edge
@@ -77,7 +78,7 @@ export function Okanagan({ width = 1920, height = 930, camera, fire = 1, orderIn
         </svg>
       </div>
       {dim > 0 && <div style={{ position: "absolute", inset: 0, background: PAPER, opacity: dim }} />}
-      {credit && <div style={{ position: "absolute", right: 0, bottom: 5, background: "#ffffffd9", padding: "5px 14px", fontSize: 18, color: INK }}>Terrain Tiles, OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors</div>}
+      {credit && <Credit />}
     </div>
   );
 }
