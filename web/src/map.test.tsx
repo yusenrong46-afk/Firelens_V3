@@ -349,7 +349,7 @@ test("in pin mode the next tap is that spot, whatever is drawn there", async () 
   expect(map.getContainer().querySelector(".popup")).toBeNull();
 
   map.getContainer().append(map.getCanvas()); // by keyboard: Enter checks the middle of what is in sight
-  fireEvent.keyDown(map.getCanvas(), { key: "Enter" });
+  expect(fireEvent.keyDown(map.getCanvas(), { key: "Enter" })).toBe(false); // and nothing else takes the key
   expect(onPin).toHaveBeenCalledTimes(2);
   view.rerender(<FireMap {...props} onPin={onPin} />);
   fireEvent.keyDown(map.getCanvas(), { key: "Enter" });

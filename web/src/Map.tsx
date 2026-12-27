@@ -475,8 +475,10 @@ export function FireMap(props: Props) {
     <div className={picking ? "map picking" : "map"} style={covered}>
       <div ref={box} className="gl" role="region" aria-label="Map of wildfires and evacuation areas" inert={broken}
         onKeyDown={(e) => {
-          const at = e.key === "Enter" && picking && e.target === gl.current?.map.getCanvas() ? gl.current!.map.getCenter() : null;
-          if (at && inBC(at.lat, at.lng)) props.onPin?.({ label: "your pin", lat: +at.lat.toFixed(5), lon: +at.lng.toFixed(5), exact: true });
+          if (e.key !== "Enter" || !picking || e.target !== gl.current?.map.getCanvas()) return;
+          e.preventDefault(); // or the same Enter would press the button that gets the focus back
+          const { lat, lng } = gl.current!.map.getCenter();
+          if (inBC(lat, lng)) props.onPin?.({ label: "your pin", lat: +lat.toFixed(5), lon: +lng.toFixed(5), exact: true });
         }} />
       {broken ? (
         <div className="map-fallback">
