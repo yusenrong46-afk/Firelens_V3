@@ -397,6 +397,7 @@ export function FireMap(props: Props) {
       element.type = "button";
       element.className = `site ${site.level}`;
       element.textContent = String(site.n);
+      element.style.zIndex = String(1000 - site.n); // where buildings share a spot, the most urgent lies on top
       if (site.level === "unknown") { // a mark that reads without colour
         const mark = element.appendChild(document.createElement("span"));
         mark.textContent = "?";
