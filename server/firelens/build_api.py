@@ -124,7 +124,7 @@ def build_router(
             return {"type": "failed", "message": values["failure"] + (UNCHANGED if shown else "")}
         event = {"type": shown["type"], "draft": draft_id, "draft_token": token}
         if shown["type"] == "question":
-            return {**event, "sites": shown["sites"]}
+            return {**event, "sites": shown["sites"], "note": shown["note"]}
         snapshot = await snapshots.get()
         board = Board.model_validate(shown["board"])
         return {

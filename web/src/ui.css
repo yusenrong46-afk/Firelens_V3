@@ -47,6 +47,7 @@ button:hover:not(:disabled), .button:hover { background: var(--press); color: va
 button:disabled { cursor: default; color: var(--soft); }
 button.primary, .button.primary, button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 button.primary:hover:not(:disabled), .button.primary:hover, button[aria-pressed="true"]:hover:not(:disabled) { background: #30353b; color: #fff; }
+button.primary:disabled { background: var(--fill); color: var(--soft); }
 .button.primary, button.primary { padding-right: 18px; }
 button.round { flex: none; width: 44px; padding: 0; }
 button.quiet { padding: 0 4px; background: none; color: var(--blue); text-decoration: underline; }

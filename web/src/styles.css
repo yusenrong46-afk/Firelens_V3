@@ -122,6 +122,16 @@
 .app .extra:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; scroll-margin: 8px 0 40px; }
 .app .extra:focus:not(:focus-visible) { outline: none; }
 .app .extra.card { gap: 10px; padding: 14px 16px 16px; border-radius: 24px; }
+.app .guidance details + details { border-top: 1px solid var(--line); }
+.app .guidance summary { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 11px 14px; border-radius: 22px; font-size: 15px; font-weight: 550; line-height: 1.3; cursor: pointer; list-style: none; }
+.app .guidance summary::-webkit-details-marker { display: none; }
+.app .guidance summary:focus-visible { outline-offset: -3px; }
+.app .guidance summary span { flex: 1; text-wrap: pretty; }
+.app .guidance .icon { color: var(--soft); }
+.app .guidance summary .icon:last-child { transition: rotate .15s; }
+.app .guidance [open] summary .icon:last-child { rotate: 180deg; }
+.app .guidance p { padding: 0 16px; }
+.app .guidance .button { margin: 10px 16px 16px; }
 .app .plan h3 { margin: 6px 0 -1px 14px; }
 .app .plan h3:first-child { margin-top: 0; }
 .app .plan > ul, .app .extra.card > .grow, .app .extra.card > .end { align-self: stretch; }

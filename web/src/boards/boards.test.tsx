@@ -187,8 +187,9 @@ test("nothing is saved until Save board, which approves the preview on screen", 
 test("a question is answered by an offered place or a typed address, with nothing picked beforehand", async () => {
   const offered = [{ label: "210 Mill St, Kelowna, BC", lat: 49.9, lon: -119.5, exact: true }, { label: "210 Mill St, Nelson, BC", lat: 49.5, lon: -117.3, exact: true }];
   routes["POST /api/build/d1/answer"] = () => sse(preview());
-  await draftFrom({ type: "question", draft: "d1", draft_token: "draft-secret", sites: [
+  await draftFrom({ type: "question", draft: "d1", draft_token: "draft-secret", note: "Nobody has the call task.", sites: [
     { name: "Mill Street Lofts", address: "210 Mill St", candidates: offered }, { name: "Far Cabin", address: "End Rd", candidates: [] }] });
+  expect(screen.getByText("Nobody has the call task.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save board" })).toBeNull();
   expect(screen.getAllByRole("radio").some((r) => (r as HTMLInputElement).checked)).toBe(false);
   fireEvent.click(screen.getByRole("radio", { name: offered[1]!.label }));

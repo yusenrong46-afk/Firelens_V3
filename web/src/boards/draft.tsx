@@ -77,12 +77,12 @@ export function Draft({ build, onSaved, onDiscard }: { build: Build; onSaved: Sa
     <>
       <h1 ref={heading} tabIndex={-1}>Check your board before it is saved</h1>
       {down && <Unavailable />}
+      {shown.note && <p className="gap">{shown.note}</p>}
       {shown.type === "question" && (
         <Ask id="ask" key={shown.sites.map((s) => `${s.name} ${s.address}`).join()} question={shown}
           onAnswer={(choices) => { if (!build.busy) void build.run((on, signal) => answerBuild(shown, { choices }, on, signal)); }} />
       )}
       {preview && board && <>
-        {preview.note && <p className="gap">{preview.note}</p>}
         <section>
           <h2>{count(board.sites.length, "building", "buildings")}, {count(board.people.length, "person", "people")}</h2>
           <p className="soft">Board name: {board.title}</p>

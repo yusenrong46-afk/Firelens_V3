@@ -156,7 +156,8 @@ async def _watch(a: WatchPlace, c: Context) -> dict[str, Any]:
     c.ui.append({"type": "watch", "situation": situation_json(s)})
     return {
         "offered": s.place.label,
-        "note": "Saved only if the user confirms. It shows changes when they open FireLens; it does not send alerts.",
+        "note": "Nothing is saved until the user presses Save on the card now on their screen. You cannot save it for them. "
+        "It shows changes when they open FireLens; it does not send alerts.",
     }
 
 
@@ -230,7 +231,7 @@ class Respond(Finish):
 
     text: str = Field(description="The answer, using slots for every number, date and status.", max_length=1800)
     follow_ups: list[str] = Field(
-        default_factory=list, max_length=3, description="Short next questions the user might tap."
+        default_factory=list, max_length=3, description="Short next messages for the user to tap, in their words to you."
     )
 
 

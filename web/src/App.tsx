@@ -132,7 +132,7 @@ export function App() {
           patch(id, (t) => ({ work: t.work.map((w) => ({ ...w, done: true })) }));
           if (ui.type === "situation") { place(ui.situation); if (found[0] === ui.situation) lookAt(ui.situation); }
           else if (ui.type === "focus") look({ refs: ui.refs });
-          else patch(id, (t) => ({ ui: [...t.ui, ui] }));
+          else patch(id, (t) => ({ ui: [...t.ui.filter((u) => JSON.stringify(u) !== JSON.stringify(ui)), ui] })); // made twice, shown once
         }
       }, controller.signal);
     } catch (e) {

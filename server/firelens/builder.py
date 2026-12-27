@@ -143,7 +143,9 @@ async def _begin(state: State) -> Command[Literal["gate", "locate"]]:
             ]
         else:  # one of the places offered; the route has checked that it was
             spots[_key(name, address)] = choice
-    update: State = {"ops": ops, "spots": spots, "note": shown.get("note", ""),
+    # The note was shown with the question, and may be about what has just been answered.
+    note = "" if state.get("choices") else shown.get("note", "")
+    update: State = {"ops": ops, "spots": spots, "note": note,
                      "tier": "expert", "why": "", "failure": ""}
     if not (text := state.get("text")):
         return Command(goto="locate", update={**update, "said": said})

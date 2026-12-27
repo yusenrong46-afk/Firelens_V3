@@ -305,6 +305,7 @@ async def _publish(state: State, *, runtime: Runtime[Turn]) -> None:
     turn = runtime.context
     text, follow_ups, written_by = state["answer"]
     c, ledger = turn.context, turn.session.ledger
+    text = _unlinked(text)
     filled = ledger.fill(text)
     turn.session.remember(turn.question, filled)
     get_stream_writer()({
@@ -318,6 +319,11 @@ async def _publish(state: State, *, runtime: Runtime[Turn]) -> None:
         "route": turn.router.trace() if turn.router else [],
         "usd": turn.router.usd if turn.router else 0.0,
     })
+
+
+def _unlinked(text: str) -> str:
+    """Official links come with the records and passages. One the model writes is shown as its words."""
+    return re.sub(r"\[([^\[\]]+)\]\(https?:[^\s)]*\)", r"\1", text)
 
 
 def _args(c: ToolCall) -> dict[str, Any]:

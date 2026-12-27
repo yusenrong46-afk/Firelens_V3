@@ -417,6 +417,13 @@ def test_follow_ups_written_as_text_are_not_shown() -> None:
     assert draft.text == "Check again before you go." and not problems
 
 
+def test_a_link_the_model_writes_is_shown_as_its_words(drill) -> None:
+    """Official links come with records and passages. The page would show this one as brackets."""
+    text = "Check [DriveBC](https://www.drivebc.ca/) before you go. Drill Ridge [see the map] (north side)."
+    answer, _ = turn("Is the highway open?", Script(say(text)), drill)
+    assert answer["text"] == "Check DriveBC before you go. Drill Ridge [see the map] (north side)."
+
+
 def test_a_conversation_survives_being_stored_as_json(drill) -> None:
     session = Session()
     turn("Fires near Vernon?", Script(use(call("check_place", place="Vernon")), say("{{fire:D00002.name}}.")), drill, session)

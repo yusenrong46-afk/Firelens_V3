@@ -256,10 +256,6 @@ function Extra({ ui, about, hidden, phone, onSave, savedLabels }: {
     </section>
   );
   if (ui.type === "message") return <section {...card(" card")}><h3>Message about {ui.place}</h3><Message text={ui.text} phone={phone} /></section>;
-  if (ui.type === "source") return (
-    <section {...card(" card")}><h3>{ui.topic}</h3><p>{ui.text}</p>
-      <a className="button" href={ui.link} {...OUT}>Official source<Icon name="out" size={18} /></a></section>
-  );
   if (ui.type === "build") return <section {...card()}><a className="button primary" href="/boards"><Icon name="building" size={19} />Build a board</a></section>;
   if (ui.type === "watch") {
     const { label } = ui.situation.place, saved = savedLabels.includes(label);
@@ -329,16 +325,31 @@ function Actions({ s, planned, saved, onSeePlan, onSave, onShow, onResult }: {
   );
 }
 
+/** The passages an answer was written from, after what can be acted on. With no place in the answer, the first is open. */
+function Guidance({ passages, open }: { passages: Extract<Ui, { type: "source" }>[]; open: boolean }) {
+  return (
+    <section className="guidance card" aria-label="Official guidance">
+      {passages.map((p, i) => (
+        <details key={p.topic} open={open && i === 0}>
+          <summary><Icon name="book" size={20} /><span>{p.topic}</span><Icon name="down" size={18} weight={1.9} /></summary>
+          <p>{p.text}</p>
+          <a className="button" href={p.link} {...OUT}>Official source<Icon name="out" size={18} /></a>
+        </details>
+      ))}
+    </section>
+  );
+}
+
 const TIER: Record<string, string> = { front: "Read by", main: "Answered by", expert: "Answered by" };
 
-function Route({ answer }: { answer: Answer }) {
+function Route({ answer, records }: { answer: Answer; records: boolean }) {
   if (!answer.route.length) return null;
   const last = answer.route.at(-1) as Hop;
   const seconds = answer.route.reduce((t, h) => t + h.ms, 0) / 1000;
   return (
     <details className="route">
       <summary>
-        {answer.written_by === "model" ? `Written by ${last.model.split("/")[1]}, facts from official records` : "Written from official records"}
+        {answer.written_by === "model" ? `Written by ${last.model.split("/")[1]}${records ? ", facts from official records" : ""}` : "Written from official records"}
         <Icon name="down" size={16} weight={1.9} />
       </summary>
       <ol>{answer.route.map((h, i) => <li key={i}>{TIER[h.tier]} {h.model.split("/")[1]} ({h.why}){h.error && ": failed"}</li>)}</ol>
@@ -375,6 +386,7 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
   const told = (s: Situation) => inside(s) && earlier.some((x) =>
     x.places.some((p) => p.place.label === s.place.label && p.level === s.level && p.covering === s.covering));
   const [first] = t.places;
+  const passages = t.ui.filter((u) => u.type === "source");
   const working = !t.answer && !t.error && (t.question !== null || !first);
   // With every layer loaded the notes read under the actions; with one missing, before the records.
   const notesLast = whole(data) && first?.level !== "unknown";
@@ -408,10 +420,11 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
       <div className="extras" ref={said}>
         {t.ui.map((u, k) => <Extra key={k} ui={u} hidden={u.type === "plan" && phone && !seen} {...extra} />)}
       </div>
+      {passages.length > 0 && <Guidance passages={passages} open={!first} />}
       {!working && t.places.map((s) => <Records key={s.place.label} s={s} title={t.places.length > 1} />)}
       {!top && actions}
       {notesLast && !working && notes}
-      {t.answer && <Route answer={t.answer} />}
+      {t.answer && <Route answer={t.answer} records={t.places.length > 0} />}
       {t.error && <p className="error" role="alert">{t.error}</p>}
       {followUps && !!t.answer?.follow_ups.length && (
         <div className="follow">{t.answer.follow_ups.map((q) => <button key={q} onClick={() => onAsk(q)}><Icon name="turn" size={18} />{q}</button>)}</div>

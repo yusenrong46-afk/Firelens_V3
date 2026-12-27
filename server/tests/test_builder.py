@@ -249,6 +249,15 @@ def test_an_unclear_address_is_asked_about_and_only_an_offered_point_is_taken(da
     assert len(model.seen) == 1  # answering costs no model call
 
 
+def test_the_note_comes_with_the_question_and_goes_once_it_is_answered(database, geocoder) -> None:
+    said = "No town was given for 1 Main St, and nobody has the call task."
+    with client(database, Script(propose(site("Mill Lofts", "1 Main St"), note=said))) as c:
+        asked = build(c, "Mill Lofts at 1 Main St")[-1]
+        assert asked["type"] == "question" and asked["note"] == said
+        shown = answer(c, asked, choices={"Mill Lofts": asked["sites"][0]["candidates"][0]})
+        assert shown["type"] == "preview" and shown["note"] == ""
+
+
 def test_a_geocoder_that_is_down_is_unavailable_and_never_not_found(database, geocoder) -> None:
     model = Script(propose(site("Far", "Down Rd")), propose(site("Mill Lofts", "1 Main St")))
     with client(database, model) as c:

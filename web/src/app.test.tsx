@@ -55,6 +55,7 @@ const submit = (q: string) => {
   fireEvent.click(screen.getByRole("button", { name: /^(Check|Ask)$/ }));
 };
 const follows = (first: Element, then: Element) => !!(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
+const hop = { tier: "main", model: "mistralai/mistral-5-flash", why: "answer", ms: 900, usd: 0.001, usd_estimated: false, error: null };
 const answer = { type: "answer", text: "Please **leave**.", cited: [], follow_ups: ["Where do I go?"], situation: order, written_by: "model", route: [], usd: 0 };
 
 test("takeEvents keeps a partial event for the next chunk", () => {
@@ -87,6 +88,24 @@ test("official status comes before the model's words, and the checklist can be t
   fireEvent.click(box);
   expect(box.checked).toBe(true);
   expect(screen.getByRole("button", { name: "Where do I go?" })).toBeTruthy();
+});
+
+test("passages come once, after the checklist, closed when a place was checked and open when nothing else is there", async () => {
+  const passage = { type: "ui", ui: { type: "source", topic: "Moving horses", text: "Go early.", link: "https://x.ca/horses" } };
+  const plan = { type: "ui", ui: { type: "plan", place: "Kelowna", level: "inside_order", steps: [{ id: "leave", text: "Leave now.", when: "now", link: "https://x.ca" }] } };
+  events = [{ type: "ui", ui: { type: "situation", situation: order } }, passage, plan, passage, { ...answer, route: [hop] }];
+  render(<App />);
+  submit("I have a horse in Kelowna");
+  const topic = await screen.findByText("Moving horses");
+  expect(follows(screen.getByRole("checkbox", { name: "Leave now." }), topic)).toBe(true);
+  expect(topic.closest("details")!.open).toBe(false);
+  expect(screen.getByText("Written by mistral-5-flash, facts from official records")).toBeTruthy();
+  cleanup();
+  events = [passage, { ...answer, situation: null, route: [hop] }];
+  render(<App />);
+  submit("How do I move a horse?");
+  expect((await screen.findByText("Moving horses")).closest("details")!.open).toBe(true);
+  expect(screen.getByText("Written by mistral-5-flash")).toBeTruthy(); // no record was read
 });
 
 test("a drill and a missing layer are always labelled", async () => {

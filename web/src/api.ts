@@ -68,7 +68,7 @@ export type Preview = Records & {
   type: "preview"; preview: string; draft: string; draft_token: string; board: Board; changes: string[]; note: string; usd: number;
 };
 export type Question = {
-  type: "question"; draft: string; draft_token: string; sites: { name: string; address: string; candidates: Spot[] }[];
+  type: "question"; draft: string; draft_token: string; note: string; sites: { name: string; address: string; candidates: Spot[] }[];
 };
 export type BuildEvent = { type: "step"; step: string } | Preview | Question | { type: "failed"; message: string };
 

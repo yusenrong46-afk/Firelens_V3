@@ -67,7 +67,7 @@ export function Change({ build, asked, title, before, busy, onApply, onCancel }:
         <Ask id="change-ask" key={shown.sites.map((s) => `${s.name} ${s.address}`).join()} question={shown}
           onAnswer={(choices) => { if (!build.busy) void build.run((on, signal) => answerBuild(shown, { choices }, on, signal)); }} />
       )}
-      {preview?.note && <p className="gap">{preview.note}</p>}
+      {shown.note && <p className="gap">{shown.note}</p>}
       {build.busy && <Steps steps={build.steps} />}
       {build.error && <p className="error" role="alert">{build.error}</p>}
       <div className="row">
