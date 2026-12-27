@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
@@ -29,6 +31,7 @@ from .db import (
     PostgresStore,
     Store,
     Unavailable,
+    cleanup,
     hashed,
     make_checkpoint_pool,
     make_pool,
@@ -104,6 +107,9 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     places = Places(client if settings.source == "live" else None)
     if model is None and settings.ai_enabled and settings.api_key:
         model = OpenRouter(client, settings.api_key)
+    if model and settings.hosted and not settings.database_url:
+        log.warning("AI is off: without a database, servers cannot share the daily spending cap")
+        model = None
     pool = make_pool(settings.database_url) if settings.database_url else None
     checkpoints = make_checkpoint_pool(settings.database_url) if settings.database_url else None
     local = MemoryStore()  # all there is without a database, and the rate limit while it is down
@@ -219,6 +225,21 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
             stream(), save, media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
+
+    @app.get("/api/cron/cleanup", include_in_schema=False)
+    async def cron_cleanup(request: Request) -> dict[str, int]:
+        """Vercel's scheduler calls this daily. To anyone without the secret there is no such route."""
+        sent = request.headers.get("authorization", "")
+        expected = f"Bearer {settings.cron_secret}"
+        if not settings.cron_secret or not hmac.compare_digest(hashed(sent), hashed(expected)):
+            raise HTTPException(404)
+        if not settings.database_url:
+            raise HTTPException(503, "No database is configured.")
+        try:
+            return await cleanup(settings.database_url)
+        except psycopg.Error as error:  # the message can quote the connection string
+            log.warning("cleanup failed: %s", type(error).__name__)
+            raise HTTPException(503, "The database is unavailable.") from None
 
     boards = Boards(pool) if pool else None
     app.include_router(boards_router(boards, store, places, admit))

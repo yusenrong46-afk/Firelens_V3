@@ -22,12 +22,14 @@ import os
 import statistics
 import subprocess
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 import yaml
+from firelens import tracing
 from firelens.agent import FRONT_PROMPT, PROMPT, SPECS, Session, run_turn
 from firelens.domain import Place
 from firelens.feeds import DrillSource, SnapshotStore
@@ -138,8 +140,28 @@ def fingerprint(settings: Settings) -> dict[str, Any]:
     }
 
 
+async def traced_play(
+    case: dict[str, Any], model: Model | None, settings: Settings, mark: dict[str, Any]
+) -> dict[str, Any]:
+    """`play`, as one LangSmith run when tracing is on, so that a failed case can be opened from the run."""
+    drill = case.get("drill", "drill")
+    settings = replace(settings, source=drill)  # invented records, whatever FIRELENS_SOURCE says
+    run = tracing.Run(
+        settings, drill, "case", {"asks": [t["ask"] for t in case["turns"]]}, case_id=case["id"],
+        split=case.get("split", "dev"), policy=settings.policy, commit=mark["commit"],
+        uncommitted_changes=mark["uncommitted_changes"],
+    )
+    with run.active():
+        result = await play(case, model, settings)
+    found = [{"turn": i, **f} for i, t in enumerate(result["turns"]) for f in t["findings"]]
+    judged = {k: result[k] for k in ("passed", "critical", "review")}
+    await run.end({**judged, "findings": found}, **judged)
+    return result | ({"trace": str(run.root.id)} if run.root else {})
+
+
 async def live(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: float, parallel: int) -> dict[str, Any]:
     settings = Settings(policy=policy)
+    mark = fingerprint(settings)
     spent, skipped, results = 0.0, 0, []
     gate = asyncio.Semaphore(parallel)
     async with httpx.AsyncClient() as client:
@@ -151,13 +173,13 @@ async def live(policy: str, cases: list[dict[str, Any]], repeat: int, max_usd: f
                 if spent >= max_usd:
                     skipped += 1
                     return
-                result = await play(case, model, settings)
+                result = await traced_play(case, model, settings, mark)
                 spent += result["usd"]
                 results.append(result)
 
         await asyncio.gather(*(one(c) for _ in range(repeat) for c in cases))
     return {
-        "fingerprint": fingerprint(settings), "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "fingerprint": mark, "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "skipped_at_cap": skipped, "summary": summarise(results) if results else None, "results": results,
     }
 
@@ -245,6 +267,8 @@ async def offline(cases: list[dict[str, Any]]) -> int:
 def report(name: str, results: list[dict[str, Any]]) -> None:
     show(name, summarise(results))
     for r in results:
+        if "trace" in r and not r["passed"]:
+            print(f"  {r['id']}: LangSmith run {r['trace']}")
         for t in r["turns"]:
             for f in t["findings"]:
                 print(f"  {'CRITICAL ' if f['critical'] else 'READ ' if f['review'] else ''}{r['id']}: {f['rule']}: {f['detail']} | {t['events'][-1]['text'][:160]!r}")

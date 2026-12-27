@@ -25,7 +25,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command
 from pydantic import ValidationError
 
-from . import advice, tools
+from . import advice, tools, tracing
 from .domain import Place, Snapshot
 from .guidance import Passage
 from .ledger import Ledger
@@ -172,9 +172,10 @@ async def _front(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["fr
                 query = tools.SearchGuidance.model_validate_json(c.arguments).query
                 turn.tool_calls += 1
                 write({"type": "step", "tool": c.name, "args": _args(c)})
-                found = tools.find_passages(query)
+                with tracing.span(c.name, "tool", {"arguments": c.arguments}) as out:
+                    found = tools.find_passages(query)
+                    out["result"] = outputs[c.id] = tools.passages_json(found)
                 turn.offered |= {p.id: p for p in found}
-                outputs[c.id] = tools.passages_json(found)
             turn.searched = True
         elif end.name == "hand_off":
             if tools.HandOff.model_validate_json(end.arguments).to == "main":
@@ -186,11 +187,15 @@ async def _front(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["fr
         elif end.name == "answer_from_guidance":
             draft = tools.AnswerFromGuidance.model_validate_json(end.arguments)
             cited = list(dict.fromkeys(draft.passages))
-            if not set(cited) <= turn.offered.keys():
+            with tracing.span("checks", "chain", {"draft": draft.text, "passages": cited}) as out:
+                offered = set(cited) <= turn.offered.keys()
+                # An empty ledger, so no slot exists for the front. Once records are in the conversation it may
+                # not type a fire status either: that would read as a claim about one of those fires.
+                ledger = Ledger(explained=not turn.session.ledger.refs)
+                problems = ledger.problems(draft.text, turn.question) if offered else ["It cites a passage it was not shown."]
+                out["problems"] = problems
+            if not offered:
                 return over
-            # An empty ledger, so no slot exists for the front. Once records are in the conversation it may
-            # not type a fire status either: that would read as a claim about one of those fires.
-            problems = Ledger(explained=not turn.session.ledger.refs).problems(draft.text, turn.question)
             if not problems:
                 for i in cited:
                     write({"type": "ui", "ui": tools.source_event(turn.offered[i])})
@@ -247,7 +252,9 @@ async def _check(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["pu
     turn, reply = runtime.context, state["reply"]
     final = _final(reply)
     draft, problems = _draft(final, reply.text)
-    problems = problems or turn.session.ledger.problems(draft.text, turn.question)
+    with tracing.span("checks", "chain", {"draft": draft.text}) as out:
+        problems = problems or turn.session.ledger.problems(draft.text, turn.question)
+        out["problems"] = problems
     if not problems:
         return _done(draft.text, draft.follow_ups)
     turn.refused += 1
@@ -385,8 +392,29 @@ async def run_turn(
         {"role": "user", "content": f"{question}\n\n<context>{json.dumps(about)}</context>"},
     ]
     turn.front = [{"role": "system", "content": FRONT_PROMPT}, *session.history, {"role": "user", "content": question}]
+    asked = {"question": question, "saved_places": about["saved_places"], "map_pin_set": about["map_pin_set"]}
+    traced = tracing.Run(settings, snapshot.source, "turn", asked, policy=settings.policy)
+    ended: dict[str, Any] = {}
     # Closing the stream cancels whatever the graph is doing, so an abandoned turn stops calling models.
     events = GRAPH.astream({}, {"recursion_limit": 50}, context=turn, stream_mode="custom")
-    async with contextlib.aclosing(cast(AsyncGenerator[Event, None], events)) as stream:
-        async for event in stream:
-            yield event
+    try:
+        async with contextlib.aclosing(cast(AsyncGenerator[Event, None], events)) as stream:
+            while True:
+                with traced.active():
+                    event = await anext(stream, None)
+                if event is None:
+                    break
+                if event["type"] == "answer":
+                    ended = _ended(event, turn)
+                yield event
+    finally:
+        await traced.end(ended, None if ended else "The turn ended without an answer.")
+
+
+def _ended(answer: Event, turn: Turn) -> dict[str, Any]:
+    """How a turn ended, for its trace: the answer, without the situation's coordinates."""
+    s = answer["situation"]
+    return {k: answer[k] for k in ("written_by", "lead", "text", "cited", "follow_ups", "route", "usd")} | {
+        "level": s and s["level"], "place": s and s["place"]["label"],
+        "failure": turn.failure if answer["written_by"] == "records" else None,
+    }
