@@ -195,7 +195,7 @@ export function App() {
     <Panel key="panel" phone={phone} big={big} onBig={(on) => { setBig(on); if (!on) setPicking(false); }} onCover={setCover}
       head={!phone && head}
       foot={<div ref={bar} onFocus={(e) => { if (e.target instanceof HTMLTextAreaElement) read(); }}>
-        {off && <p className="aside">AI is off. Records still work, and a community name is enough.</p>}
+        {off && <p className="aside">AI is off. Records work. A community name is enough.</p>}
         <Prompt label={hint} go={home ? "Check" : "Ask"} value={text} onChange={setText} onSubmit={(q) => void submit(q)}
           placeholder={!phone && last?.places[0]?.level === "inside_order" ? "How do I register once I am out?" : hint}
           onStop={() => stop.current?.abort()} busy={busy}

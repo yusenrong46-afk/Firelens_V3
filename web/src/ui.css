@@ -95,6 +95,7 @@ input[type="checkbox"]:checked {
 .drill { display: flex; width: fit-content; align-items: center; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: var(--lift); }
 .drill span { display: none; }
 .app > .danger, .app > .drill { position: absolute; z-index: 10; }
+:not(.app) > .head + .danger { margin-left: 20px; }
 .app > .danger { top: 16px; right: 16px; }
 .app > .drill { top: 20px; left: calc(var(--panel) + 32px); }
 
@@ -174,7 +175,7 @@ input[type="checkbox"]:checked {
   .app > .head .brand { flex: none; gap: 8px; padding: 0 15px 0 9px; font-weight: 650; letter-spacing: -.015em; }
   .app > .head .logo { width: 26px; height: 26px; }
   /* "Start a new question" sits at the end of the name's pill: there is no room for a pill of its own. */
-  .app > .head:has(.fresh) .brand { padding-right: 40px; }
+  .app > .head:has(.fresh) .brand { padding-right: 44px; }
   .app > .head .fresh { margin-left: -52px; }
   .app > .head nav { padding: 0; background: none; }
   .app > .head nav a { padding: 0 16px; }
