@@ -8,7 +8,7 @@
 .app.boards .panel > .foot > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .app.boards:not(.start) :is(.scroll > h1, .title h1) { font-size: 29px; line-height: 1.1; letter-spacing: -.035em; }
 .app.boards .scroll > section:not(.plate) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.app.boards h2[tabindex] { width: fit-content; }
+.app.boards h2[tabindex] { width: fit-content; margin-top: 10px; }
 .app.boards .label { margin: 4px 0 0 14px; color: var(--soft); font-size: 14px; letter-spacing: 0; }
 
 /* The map's chip for buildings out of sight, on the credit's line where there is room and above it where not. */
@@ -84,6 +84,7 @@ button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-of
 .back .icon { rotate: 180deg; }
 .bubble { align-self: flex-end; max-width: 84%; padding: 11px 16px; border-radius: 22px; background: #15181c12; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff { --inset: 58px; }
+.diff li { min-height: 70px; }
 .diff b { display: block; font-weight: 550; line-height: 1.35; }
 .mark-of { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--fill); }
 
