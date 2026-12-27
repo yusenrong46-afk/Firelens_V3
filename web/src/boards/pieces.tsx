@@ -1,9 +1,9 @@
 /** What both the draft screens and the saved board are made of. */
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, type BuildEvent, type MapData, type Person, type Place, type Preview, type Question, type Spot } from "../api";
-import { FireMap, type Focus, type Site as MapSite } from "../Map";
-import { offView } from "./lib";
+import { ApiError, type BuildEvent, type Person, type Place, type Preview, type Question, type Situation, type Spot } from "../api";
+import { Icon } from "../icons";
+import { Num } from "../ui";
 
 export function useNarrow(): boolean {
   const query = () => window.matchMedia?.("screen and (max-width: 800px)");
@@ -57,12 +57,30 @@ const STEP: Record<string, string> = {
   planning: "Reading what you wrote", "finding addresses": "Finding addresses", checking: "Checking official records",
 };
 
+/** Progress, as the map page shows it. */
 export function Steps({ steps }: { steps: string[] }) {
   const list = steps.length ? steps : ["planning"];
   return (
-    <ul className="steps" aria-label="Progress" aria-live="polite">
-      {list.map((step, i) => <li key={i} className={i < list.length - 1 ? "done" : ""}>{STEP[step] ?? step}</li>)}
+    <ul className="progress" aria-label="Progress" aria-live="polite">
+      {list.map((step, i) => {
+        const done = i < list.length - 1;
+        return <li key={i} className={done ? "done" : undefined}>{done && <Icon name="check" size={18} weight={2} />}<span>{STEP[step] ?? step}</span></li>;
+      })}
     </ul>
+  );
+}
+
+/** One building in a list: the number it has on the map, what the caller says about it, and its official status. */
+export function Row({ n, of, id, after, children }: { n: number; of: Situation; id?: string; after?: ReactNode; children: ReactNode }) {
+  return (
+    <li id={id}>
+      <Num n={n} level={of.level} />
+      <div className="body">
+        <div className="what">{children}</div>
+        <p className="state"><b>{of.status}</b><span className="soft">{of.nearest}</span></p>
+      </div>
+      {after}
+    </li>
   );
 }
 
@@ -86,16 +104,22 @@ export function Ask({ id, question, onAnswer }: { id: string; question: Question
       {question.sites.map((q, n) => {
         const elsewhere = !q.candidates.length || picked[q.name] === -1;
         return (
-          <div key={q.name} className="question" role="group" aria-labelledby={`${id}-${n}`}>
+          <div key={q.name} className="ask-one" role="group" aria-labelledby={`${id}-${n}`}>
             <h2 id={`${id}-${n}`}>Where is {q.name}?</h2>
             <p className="soft">{q.candidates.length ? `You wrote “${q.address}”.` : `No match for “${q.address}”.`}</p>
-            {q.candidates.length > 0 && [...q.candidates, null].map((c, i) => (
-              <label key={i} className="option">
-                <input type="radio" name={`${id}-${n}`} required checked={picked[q.name] === (c ? i : -1)}
-                  onChange={() => setPicked((p) => ({ ...p, [q.name]: c ? i : -1 }))} />
-                <span><b>{c ? c.label : "Somewhere else"}</b>{!c && <span className="soft"> type the address</span>}</span>
-              </label>
-            ))}
+            {q.candidates.length > 0 && (
+              <ul className="card rows choices">
+                {[...q.candidates, null].map((c, i) => (
+                  <li key={i}>
+                    <label>
+                      <input type="radio" name={`${id}-${n}`} required checked={picked[q.name] === (c ? i : -1)}
+                        onChange={() => setPicked((p) => ({ ...p, [q.name]: c ? i : -1 }))} />
+                      <span>{c ? c.label : "Somewhere else"}{!c && <span className="soft"> type the address</span>}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
             {elsewhere && (
               <label className="field">Address of {q.name}
                 <input type="text" required maxLength={120} value={typed[q.name] ?? ""}
@@ -106,52 +130,6 @@ export function Ask({ id, question, onAnswer }: { id: string; question: Question
         );
       })}
     </form>
-  );
-}
-
-const NOBODY_SAVED: Place[] = [];
-
-/** The map, with a way back to the buildings that are off it. */
-export function MapPane({ data, sites, near, onSite }: {
-  data: MapData | null; sites: MapSite[]; near: string[]; onSite?: (id: string) => void;
-}) {
-  const pane = useRef<HTMLDivElement>(null);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [focus, setFocus] = useState<Focus | null>(null);
-  const off = sites.filter((s) => hidden.includes(s.id)).map((s) => s.n);
-  const framed = useRef(false);
-
-  // Once, when there are records to frame: a refresh must not move a map someone is reading.
-  useEffect(() => {
-    if (framed.current || !data || !near.length) return;
-    framed.current = true;
-    setFocus({ refs: near, n: 1 });
-  }, [data, near]);
-
-  useEffect(() => { // printed, the map keeps its size on screen, which its markers need, and is scaled to the paper
-    const style = () => pane.current!.style;
-    const fit = () => {
-      const { offsetWidth: w, offsetHeight: h } = pane.current!;
-      if (w && h) Object.assign(style(), { width: `${w}px`, height: `${h}px`, zoom: String(Math.min(1, 700 / w, 440 / h)) });
-    };
-    const back = () => { Object.assign(style(), { width: "", height: "", zoom: "" }); };
-    window.addEventListener("beforeprint", fit);
-    window.addEventListener("afterprint", back);
-    return () => { window.removeEventListener("beforeprint", fit); window.removeEventListener("afterprint", back); };
-  }, []);
-
-  return (
-    <div ref={pane} className={`pane ${off.length ? "chipped" : ""}`}>
-      {off.length > 0 && (
-        <button type="button" className="offview" onClick={() => {
-          setFocus((f) => ({ refs: [], n: (f?.n ?? 0) + 1 }));
-          pane.current?.querySelector("canvas")?.focus({ preventScroll: true }); // this button is about to go
-        }}>
-          {offView(off)} <span>Show all</span>
-        </button>
-      )}
-      <FireMap data={data} focus={focus} pin={null} saved={NOBODY_SAVED} sites={sites} onSite={onSite} onView={setHidden} />
-    </div>
   );
 }
 

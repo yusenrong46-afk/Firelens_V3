@@ -1,192 +1,131 @@
-/* The boards pages. Colours, type and controls come from ui.css. */
+/* What is in the panel on the boards pages. The frame, type and controls are in ui.css; notes, progress, records
+   and steps are styled as on the map page, in styles.css. */
 
-/* A header, then one column that scrolls beside the map, with what acts on the board pinned under it. */
-.board-page { display: flex; flex-direction: column; height: 100dvh; }
-.board-page > * { flex: none; }
-.board-page > .split { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 720px) minmax(320px, 1fr); grid-template-rows: minmax(0, 1fr); }
-.board-page > .split.review { grid-template-columns: minmax(0, 700px) minmax(320px, 1fr); }
-.column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 24px; padding: 20px 24px 28px; }
-.scroll > * { flex: none; }
-.review .scroll { gap: 22px; padding-top: 28px; }
-.bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 24px 20px; border-top: 1px solid var(--line); max-height: 60dvh; overflow-y: auto; }
-.bar.change-bar { padding-top: 14px; background: var(--wash); }
-.board-page .prompt { grid-template-columns: minmax(0, 1fr); } /* or the input keeps its own width on a very narrow screen */
-.pane { position: relative; min-height: 0; }
-.pane > .map { position: absolute; inset: 0; }
-.offview { position: absolute; top: 16px; left: 16px; z-index: 2; max-width: calc(100% - 90px); min-height: 44px; padding: 6px 14px; border: 0; border-radius: 8px; color: var(--blue); font-size: 16px; text-align: left; box-shadow: 0 1px 6px #14181a59; }
-.pane.chipped .map-top { top: 68px; }
+.app.boards { --panel: min(480px, calc(100vw - 390px)); --sheet: min(262px, 31dvh); }
+.app.boards.start:not(.big) { --sheet: min(200px, 24dvh); }
+.app.boards .panel > .scroll { gap: 12px; }
+.app.boards .panel > .scroll > * { flex: none; }
+.app.boards .panel > .foot > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app.boards:not(.start) :is(.scroll > h1, .title h1) { font-size: 29px; line-height: 1.1; letter-spacing: -.035em; }
+.app.boards .scroll > section:not(.plate) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app.boards .label { margin: 4px 0 0 14px; color: var(--soft); font-size: 14px; letter-spacing: 0; }
 
-.board-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
-.board-head > div:first-child { min-width: 0; }
-.board-head h1 { font-size: 30px; overflow-wrap: anywhere; }
-.view-only { font-weight: 600; }
+/* The map's chip for buildings out of sight, on the credit's line where there is room and above it where not. */
+.app.boards .map-foot { flex-flow: row wrap; column-gap: 4px; align-items: flex-end; justify-content: flex-end; }
+.app.boards .offview { order: -1; max-width: 100%; margin-right: auto; padding: 6px 18px; background: var(--glass); box-shadow: var(--lift); text-align: left; }
 
-/* Names that open something: they read as names, with a line under them to say they can be pressed. */
-button.title, button.name { display: block; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; text-align: left; text-decoration: underline 1px var(--line); text-underline-offset: 4px; overflow-wrap: anywhere; }
-button.title:hover, button.name:hover { box-shadow: none; text-decoration-color: currentColor; }
-button.title { font: inherit; position: relative; }
-button.title::before { content: ""; position: absolute; inset: -10px 0; } /* a 44px target */
-button.name { min-width: 44px; min-height: 24px; position: relative; }
-button.name::before { content: ""; position: absolute; inset: -10px 0 -22px; } /* a 44px target over the line below */
+/* The board's name, its records and what can be done with it. */
+.title { display: flex; align-items: flex-end; gap: 8px; padding: 8px 2px 2px; }
+.title > div { flex: 1; min-width: 0; }
+.title h1 { overflow-wrap: anywhere; }
+.title .time { margin-top: 6px; }
+.view-only { margin-top: 4px; font-size: 13px; font-weight: 600; }
 
-.plates { display: flex; flex-wrap: wrap; gap: 12px; }
-.plate-box { position: relative; flex: 1 1 260px; display: grid; min-width: 0; }
-.plate-box .plate { align-content: start; overflow-wrap: anywhere; }
-.plate-box .plate p:last-child { font-weight: 400; }
-.cover { position: absolute; inset: 0; width: 100%; background: none; border: 0; border-radius: 8px; }
-.cover:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #fff; }
-.cover:focus-visible { outline-offset: 2px; }
-.plates > .all { flex: 1 1 100%; }
+/* Names that open something read as names; a stretched one is the whole card or row it is in. */
+.app button.bare { display: inline; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; }
+.app button.bare:hover:not(:disabled) { background: none; color: inherit; }
+.title button.bare { position: relative; }
+.title button.bare::after { content: ""; position: absolute; inset: -8px 0; } /* a 44px target */
+button.stretch::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
+button.stretch:focus-visible { outline: 0; }
+button.stretch:focus-visible::after { outline: 3px solid var(--blue); outline-offset: -3px; }
 
-.board-page table { width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; overflow-wrap: anywhere; }
-.board-page thead th { padding: 8px 10px; border-bottom: 1.5px solid var(--ink); color: var(--soft); font-size: 16px; font-weight: 600; text-align: left; }
-.board-page tbody th, .board-page tbody td { padding: 12px 10px; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: middle; }
-table.sites th:nth-child(1) { width: 46%; }
-table.sites th:nth-child(2) { width: 36%; }
-table.sites tbody td:last-child { overflow-wrap: anywhere; }
-.cell { display: flex; gap: 12px; align-items: center; }
-.cell > div { min-width: 0; }
-.cell .soft, .list .soft, .checks .soft, .people .soft, .news { display: block; }
-.board-page .name { font-weight: 600; }
-.news { font-size: 16px; font-weight: 600; }
-tbody tr:focus-within { background: var(--wash); }
+/* An order or alert: a card in its colour. */
+.urgent, .urgent ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.urgent li { position: relative; padding: 14px 56px 15px 16px; border-radius: 24px; background: var(--order); color: #fff; line-height: 1.4; overflow-wrap: anywhere; }
+.urgent li.inside_alert { background: var(--alert); color: var(--ink); }
+.urgent p { font-size: 15px; }
+.urgent .word { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; }
+.urgent h2 { margin: 5px 0 2px; font-size: 21px; line-height: 1.2; font-weight: 650; }
+.urgent .num { position: absolute; top: 14px; right: 14px; background: #ffffff2e; box-shadow: none; }
+.urgent li.inside_alert .num { background: #15181c1a; }
+.urgent li:has(.stretch:hover) { filter: brightness(.95); }
+.urgent button.stretch::after { border-radius: 24px; }
+.urgent li.inside_order button.stretch:focus-visible::after { outline-color: #fff; outline-offset: -6px; }
+.urgent li.inside_alert button.stretch:focus-visible::after { outline-color: var(--ink); outline-offset: -6px; }
+.urgent > button { justify-self: start; }
 
-table.draft { margin-top: 4px; }
-table.draft th:nth-child(1) { width: 38%; }
-table.draft th:nth-child(2) { width: 40%; }
-table.draft .label { display: none; }
-table.draft .quiet { display: block; }
-table.draft + .soft { padding-top: 8px; }
-table.draft th .soft { display: inline-block; }
-.review section > .soft, .review section > ul { padding-top: 2px; }
-.note { padding: 12px 14px; border-radius: 6px; background: var(--wash); }
-.pre { white-space: pre-line; overflow-wrap: anywhere; }
+/* Lists in white cards. */
+.rows > li:first-child { border-top-left-radius: 22px; border-top-right-radius: 22px; }
+.rows > li:last-child { border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; }
+.rows li { overflow-wrap: anywhere; }
+.rows li > div { min-width: 0; }
+.rows .soft, .rows .news { display: block; font-size: 14px; font-weight: 400; line-height: 1.35; }
+.rows .news { font-weight: 600; }
+.sites, .todo { --inset: 56px; }
+.sites li, .people li, .diff li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; }
+.sites li:has(.stretch:hover), .people li:has(.stretch:hover) { background-color: var(--fill); }
+.sites .body { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
+.sites .what { flex: 1 1 6.5em; min-width: 0; font-weight: 550; line-height: 1.3; }
+.sites b { font-weight: 550; }
+.sites .state { max-width: 58%; margin-left: auto; font-size: 14px; line-height: 1.35; text-align: right; }
+.sites .state b { display: block; }
+.sites li > .round { margin-right: -8px; }
 
-.tasks header, .people header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.tasks, .people { display: grid; gap: 6px; }
-.checks label, .checks .read { flex: 1; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
-.checks li { align-items: flex-start; justify-content: space-between; }
-.checks .read { display: flex; gap: 12px; }
-.checks li > button.person { flex: none; min-width: 44px; max-width: 40%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; font-weight: 400; text-align: right; text-decoration: underline 1px var(--line); text-underline-offset: 4px; overflow-wrap: anywhere; }
-.checks li > button.person:hover { box-shadow: none; text-decoration-color: currentColor; }
-.mark-box { flex: none; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 4px; }
-.mark-box.done { background: var(--ink); box-shadow: inset 0 0 0 4px #fff; }
+.todo li { display: flex; align-items: center; }
+.todo li > :is(label, div) { display: flex; flex: 1; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; line-height: 1.35; }
+.todo li > label { cursor: pointer; }
+.todo .tick { flex: none; width: 26px; height: 26px; border-radius: 50%; }
+.todo .tick:not(.done) { box-shadow: inset 0 0 0 2px #868d96; }
+.todo .round { margin-right: 6px; background: none; color: var(--soft); }
+.people { --inset: 14px; }
+.people li { flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding-block: 6px; }
+.people a { position: relative; display: inline-flex; align-items: center; min-height: 44px; }
+.rows li:has(> .add) { display: block; min-height: 0; padding: 0; }
+.app button.add { justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; border-radius: inherit; background: none; }
+.app button.add:hover { background: var(--fill); }
+.said { --inset: 14px; }
+.said li { padding: 10px 14px; }
 
-.people li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.people a { min-height: 44px; display: inline-flex; align-items: center; }
-.todo li { padding: 10px 0; border-top: 1px solid var(--line); }
-.todo a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; vertical-align: middle; }
+/* A change in words, before it is applied. */
+.app button.back { align-self: flex-start; max-width: 100%; margin-left: -8px; padding: 0 12px 0 4px; background: none; font-size: 16px; text-align: left; }
+.back .icon { rotate: 180deg; }
+.bubble { align-self: flex-end; max-width: 84%; padding: 11px 16px; border-radius: 22px; background: #15181c12; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff { --inset: 58px; }
+.diff b { display: block; font-weight: 550; line-height: 1.35; }
+.mark-of { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--fill); }
 
-.just-saved, .stale { display: grid; gap: 8px; justify-items: start; padding: 14px 16px; border: 2px solid var(--ink); border-radius: 8px; }
+/* Starting: this browser's boards, then the box to describe one. */
+.mine { --inset: 14px; }
+.mine a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-radius: inherit; color: var(--ink); text-decoration: none; }
+.mine a:hover { background: var(--fill); }
+.mine a:focus-visible { outline-offset: -3px; }
+.mine a > span:first-child { flex: 1; min-width: 0; font-weight: 550; }
+.mine :is(.soft, .icon) { flex: none; color: var(--soft); }
+.tell { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
+.tell h1 { margin-top: 10px; }
+.composer { justify-self: stretch; padding: 8px; border-radius: 28px; background: #fff; box-shadow: 0 0 0 1px #15181c1a, 0 10px 30px -10px #15221c3d; }
+.composer:has(textarea:focus-visible) { box-shadow: 0 0 0 1.5px #15181c99, 0 10px 30px -10px #15221c3d; }
+.composer textarea { display: block; padding: 8px 12px; border-radius: 20px; box-shadow: none; }
+.composer textarea:focus { outline: none; } /* the box shows it */
+.composer .row { justify-content: flex-end; }
+
+/* Cards of their own, questions, forms and dialogs. */
+.box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 16px 16px; border-radius: 22px; background: #fff; box-shadow: var(--ring); line-height: 1.45; overflow-wrap: anywhere; }
+.box > button { justify-self: start; }
+.box h2 { font-size: 18px; }
+.pre { white-space: pre-line; }
+.asks, .ask-one, .form, .confirm, .message, .site-sheet, .plan, .steplists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.plan, .ask-one { gap: 8px; }
+.ask-one h2, .plan h2 { font-size: 18px; }
+.choices { --inset: 48px; }
+.choices label { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; cursor: pointer; }
+.field, .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
+.field :is(input, select, textarea) { width: 100%; min-width: 0; font-size: 16px; font-weight: 400; }
+.offered { display: grid; gap: 6px; }
+.offered button { justify-content: flex-start; padding-block: 8px; text-align: left; }
+.where { display: flex; align-items: center; gap: 10px; }
+.quoted { margin-top: 6px; padding: 12px 16px; border-radius: 18px; background: #fff; box-shadow: var(--ring); white-space: pre-line; overflow-wrap: anywhere; }
 .link-text { width: 100%; }
-.map-strip .pane { margin: 0 -16px; }
+.sheet .drill { margin-bottom: 12px; }
+.sheet > .box + .box { margin-top: 10px; }
+.sheet > .fine { margin-top: 12px; }
+.sheet > :is(button.danger, .confirm) { margin-top: 14px; }
 
-/* Starting: the boards this browser holds, then the description. */
-.describe { display: flex; flex-wrap: wrap; gap: 48px; width: 100%; max-width: 1120px; margin: 0 auto; padding: 48px 24px; }
-.describe .wide { flex: 1 1 100%; }
-.mine ul { margin-top: 8px; }
-.mine li { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
-.mine a { min-width: 0; min-height: 48px; display: flex; align-items: center; font-weight: 600; overflow-wrap: anywhere; }
-.mine .soft { flex: none; }
-.tell { flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
-.tell h1 { font-size: 40px; }
-.tell label { font-weight: 600; }
-.tell textarea { padding: 14px 16px; }
-.tell .row { gap: 10px 14px; }
-.describe aside { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding-top: 8px; }
-.describe aside section { display: grid; gap: 6px; }
-
-.plain { display: grid; gap: 16px; justify-items: start; max-width: 640px; margin: 0 auto; padding: 48px 24px; }
-
-/* Questions, forms and sheets. */
-.asks, .question, .form, .change, .message, .site-sheet, .confirm { display: grid; gap: 14px; }
-.question { gap: 4px; padding: 16px 20px; border: 2px solid var(--ink); border-radius: 8px; overflow-wrap: anywhere; }
-.option { display: flex; gap: 12px; align-items: center; min-height: 48px; cursor: pointer; }
-.option input { width: 22px; height: 22px; }
-.field, .pair { display: grid; gap: 6px; min-width: 0; font-weight: 600; }
-.field input, .field select { width: 100%; min-width: 0; }
-.field textarea { font-weight: 400; }
-.offered { display: grid; gap: 8px; }
-.offered button { min-height: 48px; padding: 8px 14px; text-align: left; }
-.form + .confirm, .form + button.danger { margin-top: 16px; }
-.sheet { overflow-wrap: anywhere; }
-.sheet .drill { border-radius: 4px; }
-.sheet .field + .field { margin-top: 0; }
-.sheet > .soft, .form + .soft { margin-top: 12px; }
-.sheet > button.danger, .sheet > .confirm { margin-top: 16px; justify-self: start; }
-.change { gap: 18px; }
-.quote { padding: 12px 14px; border-radius: 6px; background: var(--wash); }
-.diff li { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
-.diff li + li:last-child { border-bottom: 0; }
-.official { margin-top: 6px; padding: 14px; border-radius: 6px; background: var(--wash); white-space: pre-line; overflow-wrap: anywhere; }
-.share { display: grid; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
-.share h2 { font-size: 20px; }
-.share p { font-size: 16px; }
-.share > button.danger { justify-self: start; }
-.records li { display: grid; padding: 8px 0; border-top: 1px solid var(--line); }
-.records a { min-height: 44px; align-content: center; font-weight: 600; }
-.site-sheet h2 { margin-top: 8px; }
-.steps li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.steps li::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid var(--ink); }
-.steps li.done::before { background: var(--ink); }
-.steps li:not(.done) { color: var(--soft); }
-
-@media screen and (max-width: 800px) {
-  .board-page > .split, .board-page > .split.review { display: flex; flex-direction: column; }
-  .column { flex: 1; }
-  .scroll, .review .scroll { gap: 16px; padding: 12px 16px 20px; }
-  .bar, .bar.change-bar { padding: 10px 16px 14px; background: var(--paper); }
-  .change-bar .prompt label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .change-bar .prompt input, .change-bar .prompt button { min-height: 48px; }
-  .board-head { flex-wrap: nowrap; gap: 12px; padding: 8px 16px; }
-  .board-head h1 { font-size: 22px; line-height: 1.15; }
-  .board-head p { font-size: 15px; }
-  .board-head .row { flex: none; }
-  .board-head button:not(.title) { padding: 0 14px; }
-  .plates { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
-  .plate-box, .plates > .all { flex: none; }
-  /* A strip has no room for the map's controls, as on the map page. The credit and any "could not load" note stay. */
-  .map-strip .pane { height: 190px; }
-  .map-strip :is(.map-tools, .map-records, .map-legend, .maplibregl-ctrl-bottom-right) { display: none; }
-  /* Over so short a map the chip would cover buildings: it takes a line of its own. */
-  .map-strip .offview { position: static; display: block; width: 100%; max-width: none; border-radius: 0; box-shadow: none; padding: 0 16px; }
-  .map-strip .pane.chipped > .map { top: 44px; }
-  .map-strip .pane.chipped .map-top { top: 8px; }
-  .offview { top: 8px; left: 8px; max-width: calc(100% - 68px); font-size: 15px; }
-  .pane.chipped .map-top { top: 60px; }
-  .list li { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-  .list li > div { flex: 1; min-width: 0; }
-  .list .who { flex: none; max-width: 30%; }
-  .emergency { line-height: 44px; } /* so that the two links' targets do not lie on each other */
-  .emergency a { position: relative; }
-  .emergency a::after { content: ""; position: absolute; inset: -12px -13px; }
-  nav.row a { min-height: 44px; display: inline-flex; align-items: center; padding-right: 16px; font-weight: 600; }
-  .review .pane { height: 240px; margin: 0 -16px; }
-  table.draft, table.draft tbody, table.draft tr, table.draft th, table.draft td { display: block; }
-  table.draft thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  table.draft tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  table.draft tbody th, table.draft tbody td { width: auto; padding: 0; border: 0; }
-  table.draft .label { display: inline; color: var(--soft); }
-  .tell h1 { font-size: 27px; }
-  .describe { gap: 32px; padding: 24px 16px; }
-  .describe aside { flex-basis: 100%; }
-  .tell { flex-basis: 100%; }
-  .plain { padding: 24px 16px; }
-  /* The shared bar's short links get a 44px target without taking more room. */
-  .top nav a, .top p a { position: relative; }
-  .top nav a::after { content: ""; position: absolute; inset: 0 -7px; }
-  .top p a::after { content: ""; position: absolute; inset: -13px; }
-}
-
-/* Too short to pin anything, such as a small screen zoomed in: the page scrolls as one.
-   Not while someone is typing: a phone keyboard shortens the page too, and the box must stay above it. */
-@media screen and (max-height: 520px) {
-  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) { height: auto; min-height: 100dvh; }
-  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) > .split { flex: none; }
-  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) .scroll { flex: none; overflow: visible; }
-  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) .bar { max-height: none; }
-  .board-page:not(:has(input[type="text"]:focus, textarea:focus)) > .split > .pane { height: 420px; }
+@media (max-width: 800px) {
+  .app.boards:not(.start) :is(.scroll > h1, .title h1) { font-size: 23px; letter-spacing: -.03em; }
+  .title { padding: 2px 2px 0; }
+  .title .time { margin-top: 3px; font-size: 12.5px; }
 }
 
 /* Empty margin boxes take the place of the browser's own header and footer, which would print the board's address
@@ -196,27 +135,32 @@ table.draft th .soft { display: inline-block; }
   @top-left { content: " "; } @top-center { content: " "; } @top-right { content: " "; }
   @bottom-left { content: " "; } @bottom-center { content: " "; } @bottom-right { content: " "; }
 }
+
+/* Paper: the drill sentence, the buildings with room to write when each was checked, the tasks, then the map. */
 @media print {
-  .board-page { display: block; height: auto; }
-  .board-head, .column .bar, .scroll > :not(.map-strip), .offview span, .map-tools, .map-records, dialog { display: none !important; }
-  .board-page > .split, .column, .scroll { display: block; padding: 0; overflow: visible; }
-  /* The map may not hold every building, so what says which are missing stays, as words. */
-  .offview { position: static; display: block; max-width: none; min-height: 0; padding: 4px 0; box-shadow: none; color: var(--ink); }
-  .pane.chipped > .map { top: 36px; }
-  .printed { display: block; }
-  .printed > * + * { margin-top: 16px; }
-  .printed h1 { font-size: 36px; }
-  .printed table th:nth-child(1) { width: 35%; }
-  .printed table th:nth-child(2) { width: 31%; }
-  .printed table th:nth-child(3) { width: 18%; }
-  .printed tr, .printed li, .pane { break-inside: avoid; }
-  .printed .checks li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-  .printed .checks .soft { display: block; }
-  .printed .checks li > .soft { flex: none; }
-  .write { display: block; height: 30px; border: 1.5px solid var(--ink); border-radius: 4px; }
-  .pane, .map-strip .pane { height: 420px; margin: 16px 0 0; }
-  .pane:has(.map-fallback), .pane:empty { display: none; }
-  /* Printers drop backgrounds unless told otherwise, and these carry the status. */
-  .tag, .num, .map .site, .mark-box, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .tag.inside_order, .tag.inside_alert { border: 1.5px solid var(--ink); }
+  .app.boards { display: flex; flex-direction: column; height: auto; overflow: visible; }
+  .app.boards > .panel, .app.boards :is(.map-tools, .maplibregl-ctrl-bottom-right, .offview), dialog { display: none !important; }
+  .app.boards > .drill { position: static; height: auto; margin-bottom: 12px; font-size: 14px; }
+  .app.boards > .paper { display: block; }
+  .app.boards > .offwords { display: block; order: 1; margin-top: 16px; }
+  .app.boards > .mapbox { position: relative; inset: auto; flex: none; order: 2; overflow: hidden; margin-top: 8px; break-inside: avoid; }
+  .app.boards.nomap > :is(.mapbox, .offwords) { display: none; }
+  .app.boards .map-top { left: calc(var(--left) + 16px); }
+  .app.boards .map .short-credit { display: none; }
+  .app.boards .map .map-credit { display: block; }
+  .paper { font-size: 14px; overflow-wrap: anywhere; }
+  .paper h1 { margin-bottom: 4px; font-size: 30px; }
+  .paper h2 { margin: 18px 0 4px; font-size: 18px; }
+  .paper table { width: 100%; margin-top: 12px; border-collapse: collapse; }
+  .paper :is(th, td) { padding: 8px 8px 8px 0; border-bottom: 1px solid; text-align: left; vertical-align: top; font-weight: 400; }
+  .paper thead th { border-bottom-width: 2px; font-weight: 600; }
+  .paper th:nth-child(1) { width: 35%; }
+  .paper th:nth-child(2) { width: 31%; }
+  .paper th:nth-child(3) { width: 18%; }
+  .paper :is(tr, li) { break-inside: avoid; }
+  .paper li { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid; }
+  .paper li > span:nth-child(2) { flex: 1; }
+  .paper > p:last-child { margin-top: 12px; }
+  .write { display: block; height: 30px; border: 1.5px solid; border-radius: 4px; }
+  .box-mark { flex: none; width: 22px; height: 22px; border: 2px solid; border-radius: 4px; }
 }

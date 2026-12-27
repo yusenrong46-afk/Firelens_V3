@@ -1,104 +1,57 @@
 /** A board before it is saved: the assistant's draft, or one being typed in building by building. */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  answerBuild, approveBuild, checkPlace, createBoard, getMap,
-  ApiError, type MapData, type Op, type Preview, type Situation, type Spot,
-} from "../api";
-import { Drill, Plate, Prompt, Top, EMERGENCY_INFO } from "../ui";
-import { count, evacuationsDown, keepBoard, ordered, urgentRefs, whereChecked } from "./lib";
-import { Ask, Form, MapPane, Steps, useNarrow, type Build } from "./pieces";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { answerBuild, approveBuild, checkPlace, createBoard, ApiError, type Op, type Preview, type Situation, type Spot } from "../api";
+import { Icon } from "../icons";
+import { EMERGENCY_INFO, Plate, Prompt } from "../ui";
+import { count, evacuationsDown, keepBoard, ranked, whereChecked } from "./lib";
+import { Ask, Form, Row, Steps, type Build } from "./pieces";
+import { Foot } from "./shell";
 
 type Saved = (id: string, token: string) => void;
-
-function useMapData(): MapData | null {
-  const [data, setData] = useState<MapData | null>(null);
-  useEffect(() => { getMap().then(setData, () => {}); }, []);
-  return data;
-}
-
-/** The order the saved board will use, so that a building keeps its number when it is saved. */
-const ranked = <T extends { id: string; situation: Situation }>(rows: T[]) => ordered(rows, Object.fromEntries(rows.map((r) => [r.id, r])));
-
-/** The page of a board that does not exist yet: what would be saved on the left, where it is on the right. */
-function Review({ source, buildings, map, children, footer }: {
-  source: string | undefined; buildings: { id: string; name: string; spot: Spot; situation: Situation }[];
-  map: boolean; children: ReactNode; footer: ReactNode;
-}) {
-  const narrow = useNarrow();
-  const data = useMapData();
-  const sites = buildings.map((b, i) => ({ id: b.id, n: i + 1, name: b.name, lat: b.spot.lat, lon: b.spot.lon, level: b.situation.level }));
-  const down = evacuationsDown(buildings.flatMap((b) => b.situation.notices));
-  const pane = map && buildings.length > 0 && <MapPane data={data} sites={sites} near={urgentRefs(buildings)} />;
-  return (
-    <div className="board-page">
-      <Drill source={source ?? data?.source} />
-      <Top on="boards" />
-      <div className="split review">
-        <main className="column">
-          <div className="scroll">
-            {children}
-            {down && <Unavailable />}
-            {narrow && pane}
-          </div>
-          <div className="bar">{footer}</div>
-        </main>
-        {!narrow && pane}
-      </div>
-    </div>
-  );
-}
 
 export function Unavailable() {
   return (
     <Plate level="unknown" word="Evacuation records unavailable" title="FireLens cannot tell which buildings are under an order">
       <p>This does not mean there are none.</p>
-      <a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">Check EmergencyInfoBC</a>
+      <div className="end"><a href={EMERGENCY_INFO} target="_blank" rel="noreferrer">Check EmergencyInfoBC<Icon name="out" size={19} weight={2} /></a></div>
     </Plate>
   );
 }
 
-/** Building, where it will be checked, who looks after it. */
-function DraftTable({ rows, onRemove }: {
-  rows: { id: string; name: string; detail: string; spot: Spot; person: string }[];
+/** The buildings of a board that is not saved yet, numbered as on the map. */
+function Buildings({ rows, onRemove }: {
+  rows: { id: string; name: string; detail: string; spot: Spot; person: string; situation: Situation }[];
   onRemove?: (id: string) => void;
 }) {
   return (
-    <table className="draft">
-      <thead><tr><th>Building</th><th>Where FireLens will check</th><th>Looked after by</th></tr></thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <th scope="row">
-              <b>{r.name}</b> {r.detail && <span className="soft">{r.detail}</span>}
-            </th>
-            <td>{whereChecked(r.spot)}</td>
-            <td>
-              <span className="label">Looked after by </span>{r.person || "Nobody"}
-              {onRemove && <button type="button" className="quiet" aria-label={`Remove ${r.name}`} onClick={() => onRemove(r.id)}>Remove</button>}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className="card rows sites" aria-label="Buildings">
+      {rows.map((r, i) => (
+        <Row key={r.id} n={i + 1} of={r.situation} after={onRemove && (
+          <button type="button" className="round" aria-label={`Remove ${r.name}`} onClick={() => onRemove(r.id)}><Icon name="close" size={19} /></button>
+        )}>
+          <b>{r.name}</b>
+          {r.detail && <span className="soft">{r.detail}</span>}
+          <span className="soft">{whereChecked(r.spot)}</span>
+          <span className="soft">{r.person ? `Looked after by ${r.person}` : "Nobody assigned"}</span>
+        </Row>
+      ))}
+    </ul>
   );
 }
 
 const approximate = (spots: Spot[]) => spots.some((s) => !s.exact) &&
-  <p className="soft">Town centres are approximate. Add a street address to check the building itself.</p>;
+  <p className="fine">Town centres are approximate. Add a street address to check the building itself.</p>;
 
 /** The assistant's questions and preview. Nothing is saved before "Save board". */
-export function Draft({ build, source, onSaved, onDiscard }: {
-  build: Build; source: string | undefined; onSaved: Saved; onDiscard: () => void;
-}) {
+export function Draft({ build, onSaved, onDiscard }: { build: Build; onSaved: Saved; onDiscard: () => void }) {
   const shown = build.shown!;
   const preview = shown.type === "preview" ? shown : null;
-  const [correcting, setCorrecting] = useState(false);
   const [words, setWords] = useState("");
   const [saving, setSaving] = useState(false);
   // Each new question or preview is read from its heading. Nothing that saves has the focus when it arrives.
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { setCorrecting(false); setWords(""); heading.current?.focus(); }, [shown]);
+  useEffect(() => { setWords(""); heading.current?.focus(); }, [shown]);
 
   const save = async (p: Preview) => {
     setSaving(true); build.setError("");
@@ -116,44 +69,30 @@ export function Draft({ build, source, onSaved, onDiscard }: {
 
   const board = preview?.board;
   const names = new Map(board?.people.map((p) => [p.id, p.name]));
-  const rows = ranked(board?.sites.map((s) => ({
-    ...s, person: names.get(s.person ?? "") ?? "", situation: preview!.sites[s.id]!.situation,
-  })) ?? []);
+  const rows = preview ? ranked(preview.board.sites, preview.sites).map((s) => ({ ...s, person: names.get(s.person ?? "") ?? "" })) : [];
+  const down = evacuationsDown(rows.flatMap((r) => r.situation.notices));
   const busy = build.busy || saving;
 
   return (
-    <Review source={preview?.source ?? source} buildings={rows} map={!!preview} footer={<>
-      {build.busy && <Steps steps={build.steps} />}
-      {build.error && <p className="error" role="alert">{build.error}</p>}
-      {correcting && (
-        <Prompt label="What should be different?" placeholder="" go="Update" max={4000} busy={busy} onStop={build.stop}
-          value={words} onChange={setWords} onSubmit={(text) => build.run((on, signal) => answerBuild(shown, { text }, on, signal))} />
-      )}
-      <div className="row">
-        {preview
-          ? <button key="save" className="primary" disabled={busy} onClick={() => save(preview)}>Save board</button>
-          : <button key="continue" className="primary" disabled={busy} form="ask">Continue</button>}
-        <button type="button" disabled={busy} aria-expanded={correcting} onClick={() => setCorrecting((c) => !c)}>Change something</button>
-        <button type="button" className="quiet" onClick={onDiscard}>Discard</button>
-      </div>
-    </>}>
+    <>
       <h1 ref={heading} tabIndex={-1}>Check your board before it is saved</h1>
+      {down && <Unavailable />}
       {shown.type === "question" && (
         <Ask id="ask" key={shown.sites.map((s) => `${s.name} ${s.address}`).join()} question={shown}
           onAnswer={(choices) => { if (!build.busy) void build.run((on, signal) => answerBuild(shown, { choices }, on, signal)); }} />
       )}
       {preview && board && <>
-        {preview.note && <p className="note">{preview.note}</p>}
+        {preview.note && <p className="gap">{preview.note}</p>}
         <section>
           <h2>{count(board.sites.length, "building", "buildings")}, {count(board.people.length, "person", "people")}</h2>
           <p className="soft">Board name: {board.title}</p>
-          <DraftTable rows={rows} />
+          <Buildings rows={rows} />
           {approximate(board.sites.map((s) => s.spot))}
         </section>
         {board.tasks.length > 0 && (
           <section>
             <h2>{count(board.tasks.length, "task", "tasks")}</h2>
-            <ul>
+            <ul className="card rows said">
               {board.tasks.map((t) => {
                 const rest = [board.sites.find((s) => s.id === t.site)?.name, names.get(t.person ?? "")].filter(Boolean).join(", ");
                 return <li key={t.id}>{t.text.replace(/\.$/, "")}.{rest && ` ${rest}.`}</li>;
@@ -164,29 +103,44 @@ export function Draft({ build, source, onSaved, onDiscard }: {
         {board.people.some((p) => p.phone || p.role) && (
           <section>
             <h2>People</h2>
-            <ul>{board.people.map((p) => <li key={p.id}>{[p.name, p.role, p.phone].filter(Boolean).join(", ")}</li>)}</ul>
+            <ul className="card rows said">{board.people.map((p) => <li key={p.id}>{[p.name, p.role, p.phone].filter(Boolean).join(", ")}</li>)}</ul>
           </section>
         )}
         {board.blocks.filter((b) => b.type === "note" && b.text).map((b) => (
-          <section key={b.id}><h2>Note</h2><p className="pre">{b.text}</p></section>
+          <section key={b.id}><h2>Note</h2><p className="box pre">{b.text}</p></section>
         ))}
       </>}
-    </Review>
+      <Foot>
+        {build.busy && <Steps steps={build.steps} />}
+        {build.error && <p className="error" role="alert">{build.error}</p>}
+        <div className="row">
+          {preview
+            ? <button key="save" type="button" className="primary" disabled={busy} onClick={() => void save(preview)}>Save board</button>
+            : <button key="continue" className="primary" disabled={busy} form="ask">Continue</button>}
+          <button type="button" disabled={saving} onClick={onDiscard}>Discard</button>
+        </div>
+        <Prompt label="What should be different?" placeholder="Say what to change" go="Update" max={4000} busy={busy} onStop={build.stop}
+          value={words} onChange={setWords} onSubmit={(text) => void build.run((on, signal) => answerBuild(shown, { text }, on, signal))} />
+      </Foot>
+    </>
   );
 }
 
-type Added = { id: string; name: string; address: string; detail: string; person: string; spot: Spot; situation: Situation };
+export type Added = { id: string; name: string; address: string; detail: string; person: string; spot: Spot; situation: Situation };
 
 /** The path without the assistant. Each address is looked up as it is added; nothing is saved until "Save board". */
-export function ByHand({ source, onSaved, onDiscard }: { source: string | undefined; onSaved: Saved; onDiscard: () => void }) {
+export function ByHand({ sites, setSites, onSaved, onDiscard }: {
+  sites: Added[]; setSites: Dispatch<SetStateAction<Added[]>>; onSaved: Saved; onDiscard: () => void;
+}) {
   const [title, setTitle] = useState("My buildings");
-  const [sites, setSites] = useState<Added[]>([]);
   const [next, setNext] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const form = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const toName = () => form.current?.querySelector("input")?.focus();
-  useEffect(() => { if (next) toName(); }, [next]); // the empty form that follows takes the focus
+  // The button that opened this is gone; then the empty form that follows each building takes the focus.
+  useEffect(() => { if (next) toName(); else heading.current?.focus(); }, [next]);
 
   const add = async (v: Record<string, string>, spot?: Spot) => {
     const name = v.name!.trim(), address = v.address!.trim();
@@ -226,23 +180,18 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
     }
   };
 
-  const listed = ranked(sites);
+  const listed = ranked(sites, Object.fromEntries(sites.map((s) => [s.id, s])));
   return (
-    <Review source={source} buildings={listed} map footer={<>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="row">
-        <button className="primary" disabled={saving || !sites.length || !title.trim()} onClick={save}>Save board</button>
-        <button type="button" className="quiet" onClick={onDiscard}>Discard</button>
-      </div>
-    </>}>
-      <h1>Add your buildings one by one</h1>
+    <>
+      <h1 ref={heading} tabIndex={-1}>Add your buildings one by one</h1>
+      {evacuationsDown(sites.flatMap((s) => s.situation.notices)) && <Unavailable />}
       <label className="field">Name of this board
         <input type="text" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       {sites.length > 0 && (
         <section>
           <h2>{count(sites.length, "building", "buildings")}</h2>
-          <DraftTable rows={listed} onRemove={(id) => { toName(); setSites((all) => all.filter((s) => s.id !== id)); }} />
+          <Buildings rows={listed} onRemove={(id) => { toName(); setSites((all) => all.filter((s) => s.id !== id)); }} />
           {approximate(sites.map((s) => s.spot))}
         </section>
       )}
@@ -254,8 +203,15 @@ export function ByHand({ source, onSaved, onDiscard }: { source: string | undefi
           { key: "detail", label: "Detail (optional)", placeholder: "24 homes", max: 120 },
           { key: "person", label: "Looked after by (optional)", max: 80 },
         ]} />
-        <p className="soft">Do not enter tenants’ names, numbers or health needs.</p>
+        <p className="fine">Do not enter tenants’ names, numbers or health needs.</p>
       </section>
-    </Review>
+      <Foot>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="row">
+          <button type="button" className="primary" disabled={saving || !sites.length || !title.trim()} onClick={() => void save()}>Save board</button>
+          <button type="button" onClick={onDiscard}>Discard</button>
+        </div>
+      </Foot>
+    </>
   );
 }

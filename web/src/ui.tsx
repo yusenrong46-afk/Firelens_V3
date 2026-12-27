@@ -1,7 +1,7 @@
 /** The pieces the map page and the boards page share. */
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { Level, Situation } from "./api";
+import type { Level } from "./api";
 import { Icon, type IconName } from "./icons";
 
 export const EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/";
@@ -39,9 +39,6 @@ export function Danger() {
     </p>
   );
 }
-
-/** The two in one row, for a page that has no map behind it. */
-export const Top = ({ on }: { on: "map" | "boards" }) => <div className="masthead"><Head on={on} /><Danger /></div>;
 
 /** How much of each edge of a map something lies over. */
 export type Cover = { top: number; right: number; bottom: number; left: number };
@@ -141,7 +138,6 @@ export function Plate({ level, word, title, label, children }: { level: Level; w
   );
 }
 
-export const Tag = ({ of }: { of: Situation }) => <span className={`tag ${of.level}`}>{of.status}</span>;
 export const Num = ({ n, level }: { n: number; level?: Level }) => <span className={`num ${level ?? ""}`}>{n}</span>;
 
 /** A dialog over the page. It opens when it is rendered; Escape and Close both call `onClose`. */
@@ -156,7 +152,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   }, []);
   return (
     <dialog ref={box} className="sheet" aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}>
-      <header><h1 id={id}>{title}</h1><button type="button" onClick={onClose}>Close</button></header>
+      <header>
+        <h1 id={id}>{title}</h1>
+        <button type="button" className="round" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+      </header>
       {children}
     </dialog>
   );

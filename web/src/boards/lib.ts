@@ -20,6 +20,14 @@ export function ordered<T extends { id: string }>(sites: T[], views: Record<stri
     .map((x) => x.site);
 }
 
+/** Buildings in that order, each with its situation. */
+export const ranked = <T extends { id: string }>(sites: T[], views: Record<string, { situation: Situation }>) =>
+  ordered(sites, views).map((site) => ({ ...site, situation: views[site.id]!.situation }));
+
+/** What the map numbers, as the lists beside it do. */
+export const marks = (rows: { id: string; name: string; spot: Spot; situation: Situation }[]) =>
+  rows.map((r, i) => ({ id: r.id, n: i + 1, name: r.name, lat: r.spot.lat, lon: r.spot.lon, level: r.situation.level }));
+
 /** What the map frames first: the areas over the buildings inside one, and the fire nearest each. */
 export const urgentRefs = (views: { situation: Situation }[]) => views.filter((v) => urgent(v.situation.level)).flatMap(
   ({ situation }) => [...situation.evacuations.filter((e) => e.km === 0), ...situation.fires.slice(0, 1)].map((r) => r.ref));

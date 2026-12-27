@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { answerBuild, build as askBuild, getHealth, type Health } from "../api";
-import { Drill, Top } from "../ui";
+import { Icon } from "../icons";
 import { Board } from "./Board";
-import { ByHand, Draft } from "./draft";
-import { myBoards } from "./lib";
+import { ByHand, Draft, type Added } from "./draft";
+import { marks, myBoards, ranked, urgentRefs } from "./lib";
 import { Steps, useBuild } from "./pieces";
+import { Shell, useMapData } from "./shell";
 import "./boards.css";
 
 const here = () => location.pathname + location.hash;
@@ -40,67 +41,68 @@ function Start({ deleted, onSaved }: { deleted: string; onSaved: (id: string, to
   const [health, setHealth] = useState<Health | null>(null);
   const [text, setText] = useState("");
   const [byHand, setByHand] = useState(false);
+  const [added, setAdded] = useState<Added[]>([]);
+  const [back, setBack] = useState(false); // from a draft, which took the focus with it
   const draft = useBuild();
   const [mine] = useState(myBoards);
+  const data = useMapData();
   useEffect(() => { getHealth().then(setHealth, () => {}); }, []);
   const off = health?.ai === false;
 
-  if (byHand) return <ByHand source={health?.source} onSaved={onSaved} onDiscard={() => setByHand(false)} />;
-  if (draft.shown) return <Draft build={draft} source={health?.source} onSaved={onSaved} onDiscard={draft.clear} />;
+  const preview = draft.shown?.type === "preview" ? draft.shown : null;
+  const rows = byHand ? ranked(added, Object.fromEntries(added.map((a) => [a.id, a])))
+    : preview ? ranked(preview.board.sites, preview.sites) : [];
+  const discard = () => { setBack(true); setByHand(false); setAdded([]); draft.clear(); };
 
   return (
-    <>
-      <Drill source={health?.source} />
-      <Top on="boards" />
-      <main className="describe">
-        {deleted && <p className="wide" role="status">Deleted “{deleted}”.</p>}
-        {mine.length > 0 && (
-          <section className="wide mine">
-            <h2>Your boards</h2>
-            <ul>
-              {mine.map((b) => (
-                <li key={b.id}>
-                  <a href={`/b/${b.id}#${b.token}`}>{b.title}</a>
-                  {b.role === "view" && <span className="soft">View only</span>}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <form className="tell" onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim() && !draft.busy) void draft.run((on, signal) => askBuild({ text: text.trim() }, undefined, on, signal));
-        }}>
-          <h1>Tell FireLens what you look after</h1>
-          <label htmlFor="tell">Your buildings, their addresses and who is responsible for each</label>
-          <textarea id="tell" rows={9} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="row">
-            <button className="primary" disabled={off || draft.busy || !text.trim()}>Draft my board</button>
-            {draft.busy && <button type="button" onClick={draft.stop}>Stop</button>}
-            <button type="button" className={off || draft.error ? "" : "quiet"} onClick={() => { draft.clear(); setByHand(true); }}>
+    <Shell name={byHand || draft.shown ? "draft" : "start"} data={data} source={preview?.source ?? health?.source}
+      chart={{ view: byHand ? "byhand" : "draft", sites: marks(rows), near: urgentRefs(rows) }}>
+      {byHand ? <ByHand sites={added} setSites={setAdded} onSaved={onSaved} onDiscard={discard} />
+        : draft.shown ? <Draft build={draft} onSaved={onSaved} onDiscard={discard} />
+        : <>
+          {deleted && <p className="gap" role="status">Deleted “{deleted}”.</p>}
+          {mine.length > 0 && (
+            <section>
+              <h2 className="label">Your boards</h2>
+              <ul className="card rows mine">
+                {mine.map((b) => (
+                  <li key={b.id}>
+                    <a href={`/b/${b.id}#${b.token}`}>
+                      <span>{b.title}</span>
+                      {b.role === "view" && <span className="soft">View only</span>}
+                      <Icon name="next" size={17} weight={2} />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <form className="tell" onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim() && !draft.busy) void draft.run((on, signal) => askBuild({ text: text.trim() }, undefined, on, signal));
+          }}>
+            <h1>Tell FireLens what you look after</h1>
+            <label htmlFor="tell" className="soft">Your buildings, their addresses and who is responsible for each</label>
+            <div className="composer">
+              <textarea id="tell" rows={4} maxLength={4000} value={text} autoFocus={back} onChange={(e) => setText(e.target.value)} />
+              <div className="row">
+                {draft.busy && <button type="button" onClick={draft.stop}>Stop</button>}
+                <button className="primary" disabled={off || draft.busy || !text.trim()}>Draft my board</button>
+              </div>
+            </div>
+            {off && <p className="gap" role="status">The assistant is off right now. Buildings can still be added one by one.</p>}
+            {draft.busy && <Steps steps={draft.steps} />}
+            {draft.error && <p className="error" role="alert">{draft.error}</p>}
+            <button type="button" className={off || draft.error ? "primary" : ""} onClick={() => { draft.clear(); setByHand(true); }}>
               Add buildings one by one
             </button>
-          </div>
-          {off && <p role="status">The assistant is off right now. Buildings can still be added one by one.</p>}
-          {draft.busy && <Steps steps={draft.steps} />}
-          {draft.error && <p className="error" role="alert">{draft.error}</p>}
-          <p className="soft">You check the draft before anything is saved.</p>
-        </form>
-        <aside>
-          <section>
-            <h2>What you get</h2>
-            <p>One page that ranks your buildings by official evacuation status, shows what changed since you last looked, and keeps track of who has done what.</p>
-          </section>
-          <section>
-            <h2>Leave out tenants’ details</h2>
-            <p>Do not enter tenants’ names, numbers or health needs. Names and work numbers for your own staff are fine.</p>
-          </section>
-          <section>
-            <h2>Who can see it</h2>
-            <p>Only people with the link. There is no account, so keep your edit link somewhere you will find it.</p>
-          </section>
-        </aside>
-      </main>
-    </>
+          </form>
+          <ul className="notes">
+            <li>You check the draft before anything is saved. The board ranks your buildings by official status and shows what changed.</li>
+            <li>Leave out tenants’ names, numbers and health needs. Your own staff’s names and work numbers are fine.</li>
+            <li>Only people with the link can see it. There is no account, so keep your edit link.</li>
+          </ul>
+        </>}
+    </Shell>
   );
 }

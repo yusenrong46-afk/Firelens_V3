@@ -1,54 +1,11 @@
-/** What opens over a saved board: a typed change, a message, sharing, and editing one thing. */
+/** What opens over a saved board: a message, sharing, and editing one thing. */
 
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import {
-  answerBuild, deleteBoard, dropViewLink, newViewLink,
-  type BoardView, type Op, type Preview, type Site, type Spot, type Step,
-} from "../api";
-import { Drill, Num, Prompt, Sheet, Tag, useCopy } from "../ui";
-import { Ask, Confirm, Form, Steps, who, type Build } from "./pieces";
-
-export function ChangeSheet({ build, asked, onApply, onCancel }: {
-  build: Build; asked: string; onApply: (preview: Preview) => Promise<void>; onCancel: () => void;
-}) {
-  const shown = build.shown!;
-  const [words, setWords] = useState("");
-  const [applying, setApplying] = useState(false);
-  const lines = useRef<HTMLUListElement>(null);
-  useEffect(() => { setWords(""); lines.current?.focus(); }, [shown]); // what would change, before the button that applies it
-  const busy = build.busy || applying;
-  return (
-    <Sheet title={shown.type === "preview" ? "Check this change" : "One question first"} onClose={onCancel}>
-      <div className="change">
-        <p className="quote">{asked}</p>
-        {shown.type === "preview" ? (
-          <ul className="diff" ref={lines} tabIndex={-1}>
-            {shown.changes.map((line, i) => {
-              const at = line.indexOf(": ");
-              return <li key={i}><b>{line.slice(0, at)}</b><span>{line.slice(at + 2)}</span></li>;
-            })}
-          </ul>
-        ) : (
-          <Ask id="change-ask" key={shown.sites.map((s) => `${s.name} ${s.address}`).join()} question={shown}
-            onAnswer={(choices) => { if (!build.busy) void build.run((on, signal) => answerBuild(shown, { choices }, on, signal)); }} />
-        )}
-        {shown.type === "preview" && shown.note && <p>{shown.note}</p>}
-        {build.busy && <Steps steps={build.steps} />}
-        {build.error && <p className="error" role="alert">{build.error}</p>}
-        <div className="row">
-          {shown.type === "preview"
-            ? <button key="apply" type="button" className="primary" disabled={busy}
-                onClick={async () => { setApplying(true); await onApply(shown); setApplying(false); }}>Apply change</button>
-            : <button key="continue" className="primary" disabled={busy} form="change-ask">Continue</button>}
-          <button type="button" onClick={onCancel}>Cancel</button>
-        </div>
-        {shown.type === "preview" && <p className="soft">You can undo this afterwards.</p>}
-        <Prompt label="Not quite? Say what to change" placeholder="" go="Update" max={4000} busy={busy} onStop={build.stop}
-          value={words} onChange={setWords} onSubmit={(text) => build.run((on, signal) => answerBuild(shown, { text }, on, signal))} />
-      </div>
-    </Sheet>
-  );
-}
+import { useState, type MutableRefObject } from "react";
+import { deleteBoard, dropViewLink, newViewLink, type BoardView, type MapData, type Op, type Site, type Spot } from "../api";
+import { Checklist, Official, Records } from "../cards";
+import { Icon } from "../icons";
+import { Drill, Num, Sheet, useCopy } from "../ui";
+import { Confirm, Form, who } from "./pieces";
 
 /** The official words for one building, which cannot be edited, with the person's own note under them. */
 export function Message({ view, sites }: { view: BoardView; sites: Site[] }) {
@@ -67,18 +24,18 @@ export function Message({ view, sites }: { view: BoardView; sites: Site[] }) {
         </select>
       </label>
       <div>
-        <p><b>From official records</b></p>
-        <p className="official">{official}</p>
+        <h2 className="label">From official records</h2>
+        <p className="quoted">{official}</p>
       </div>
       <label className="field">Your own note (optional)
         <textarea rows={2} maxLength={1000} placeholder="Dana is in the lobby with a sign-out list." value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       <div className="row">
-        <button type="button" className="primary" onClick={() => copy(text, "Message copied")}>Copy message</button>
-        <a className="button" href={`mailto:?subject=${encodeURIComponent(site.name)}&body=${encodeURIComponent(text)}`}>Open in email</a>
+        <button type="button" className="primary" onClick={() => copy(text, "Message copied")}><Icon name="copy" size={18} />Copy message</button>
+        <a className="button" href={`mailto:?subject=${encodeURIComponent(site.name)}&body=${encodeURIComponent(text)}`}><Icon name="message" size={18} />Open in email</a>
       </div>
       <p role="status">{said}</p>
-      <p className="soft">FireLens does not send anything for you.</p>
+      <p className="fine">FireLens does not send anything for you.</p>
     </div>
   );
 }
@@ -122,7 +79,7 @@ export function ShareSheet({ view, token, viewToken, onClose, onDeleted }: {
 
   return (
     <Sheet title="Share this board" onClose={onClose}>
-      <section className="share">
+      <section className="box">
         <h2>View link</h2>
         <p>People can see statuses and tasks. They cannot change anything or see phone numbers. Making a new link stops the old one.</p>
         <div className="row">
@@ -131,13 +88,13 @@ export function ShareSheet({ view, token, viewToken, onClose, onDeleted }: {
         </div>
         {outcome("view")}
       </section>
-      <section className="share">
+      <section className="box">
         <h2>Edit link</h2>
         <p>Anyone with this link can change the board. Keep a copy: without an account it is the only way back in.</p>
         <div className="row"><button type="button" onClick={copyEdit}>Copy edit link</button></div>
         {outcome("edit")}
       </section>
-      <section className="share">
+      <section className="box">
         <h2>Delete board</h2>
         <p>Removes the board, its history and both links for everyone. This cannot be undone.</p>
         <Confirm go="Delete board" ask={`Delete “${view.board.title}” for everyone?`} yes="Delete this board"
@@ -147,26 +104,17 @@ export function ShareSheet({ view, token, viewToken, onClose, onDeleted }: {
   );
 }
 
-export const StepList = ({ steps }: { steps: Step[] }) => (
-  <ul className="todo">
-    {steps.map((s) => <li key={s.id}>{s.text} <a href={s.link} target="_blank" rel="noreferrer">Source</a></li>)}
-  </ul>
-);
-
 export type Change = (ops: Op[]) => Promise<void>;
 type Edit = { view: BoardView; change: Change; onClose: () => void; onRemoved: () => void };
 const added = (name: string | undefined): Op[] => (name ? [{ op: "add_person", name }] : []);
 
-/** One building: everything the records say about it, and for an editor, what can be changed. */
-export function SiteSheet({ view, id, n, note, change, onClose, onRemoved }: Edit & { id: string; n: number; note: string }) {
+/** One building: everything the records say about it, set out as the map page does, and what an editor can change. */
+export function SiteSheet({ view, data, id, n, note, change, onClose, onRemoved }: Edit & { data: MapData | null; id: string; n: number; note: string }) {
   const site = view.board.sites.find((s) => s.id === id);
   const [was] = useState(site); // only what the person changes is sent, so another's change is not undone
   if (!site || !was) return null;
   const { situation, steps } = view.sites[id]!;
-  const records = [
-    ...situation.evacuations.slice(0, 3).map((r) => ({ ...r, about: [r.status, r.issuer] })),
-    ...situation.fires.slice(0, 3).map((r) => ({ ...r, about: [r.status, r.size] })),
-  ];
+  const person = view.board.people.find((p) => p.id === site.person)?.name;
   const save = async (v: Record<string, string>, spot?: Spot) => {
     const name = v.name!.trim(), detail = v.detail!.trim(), address = v.address!.trim(), person = who(v, "person", view.board.people);
     const op: Op = {
@@ -182,20 +130,15 @@ export function SiteSheet({ view, id, n, note, change, onClose, onRemoved }: Edi
     <Sheet title={site.name} onClose={onClose}>
       <div className="site-sheet">
         <Drill source={view.source} />
-        <p className="row"><Num n={n} level={situation.level} /> <Tag of={situation} /></p>
-        <p>{situation.headline}</p>
+        <p className="where"><Num n={n} level={situation.level} /><span className="soft">{[site.spot.label, site.detail, person].filter(Boolean).join(", ")}</span></p>
+        <Official s={situation} data={data} slim={false} />
         {note && <p><b>{note}</b></p>}
-        <ul className="records">
-          {records.map((r) => (
-            <li key={r.ref}>
-              <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a>
-              <span className="soft">{r.about.filter(Boolean).join(", ")}</span>
-            </li>
-          ))}
-        </ul>
-        {situation.notices.map((text) => <p key={text} className="soft">{text}</p>)}
-        <h2>What to do</h2>
-        <StepList steps={steps} />
+        <Records s={situation} title={false} />
+        {situation.notices.map((text) => <p key={text} className="fine">{text}</p>)}
+        <div className="plan">
+          <h2>What to do</h2>
+          <Checklist steps={steps} ticks={false} />
+        </div>
         {view.role === "edit" && <>
           <h2>Change this building</h2>
           <Form go="Save" people={view.board.people} onSave={save} fields={[
@@ -229,7 +172,7 @@ export function AddSiteSheet({ view, change, onClose }: Omit<Edit, "onRemoved">)
         { key: "detail", label: "Detail (optional)", placeholder: "24 homes", max: 120 },
         { key: "person", label: "Looked after by (optional)", kind: "person", max: 80 },
       ]} />
-      <p className="soft">Do not enter tenants’ names, numbers or health needs.</p>
+      <p className="fine">Do not enter tenants’ names, numbers or health needs.</p>
     </Sheet>
   );
 }
@@ -276,7 +219,7 @@ export function PersonSheet({ view, id, change, onClose, onRemoved }: Edit & { i
         { key: "role", label: "Role (optional)", value: was?.role, max: 80 },
         { key: "phone", label: "Work phone (optional)", value: was?.phone, max: 40 },
       ]} />
-      <p className="soft">Your own staff only. Do not enter tenants’ details.</p>
+      <p className="fine">Your own staff only. Do not enter tenants’ details.</p>
       {was && <Confirm go="Remove person" ask={`Remove ${was.name}? Their buildings and tasks stay, with nobody assigned.`} yes="Remove them"
         onYes={async () => { await change([{ op: "remove_person", person: was.id }]); onRemoved(); }} />}
     </Sheet>

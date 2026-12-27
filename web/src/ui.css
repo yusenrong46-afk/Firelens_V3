@@ -13,7 +13,7 @@
 }
 :root {
   --ink: #15181c; --soft: #59606a; --fill: #15181c0d; --press: #15181c17; --line: #15181c17; --blue: #0a5bc4;
-  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed; --wash: #f1f3f3; --paper: #fff;
+  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed;
   --ring: 0 0 0 1px var(--line);
   --lift: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 6px 18px -6px #15221c47;
   --float: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 18px 48px -12px #15221c52;
@@ -54,13 +54,18 @@ input[type="text"], input:not([type]), select, textarea {
   font: inherit; color: inherit; background: #fff; border: 0; border-radius: 14px; box-shadow: var(--ring);
 }
 input[type="text"], input:not([type]), select { min-height: 44px; padding: 0 14px; }
+/* Our own arrow, with room between it and the edge. */
+select {
+  appearance: none; padding-right: 40px;
+  background: #fff url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2359606a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6.5 9.5 12 15l5.5-5.5'/></svg>") right 14px center / 18px no-repeat;
+}
 textarea { width: 100%; padding: 12px 14px; line-height: 1.5; resize: vertical; }
 input[type="radio"] { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 input[type="checkbox"] {
   appearance: none; flex: none; width: 26px; height: 26px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px #868d96; cursor: pointer;
 }
-input[type="checkbox"]:checked {
+input[type="checkbox"]:checked, .tick.done {
   box-shadow: none;
   background: var(--ink) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M5.5 12.5l4.3 4.3L18.5 8'/></svg>") center / 17px no-repeat;
 }
@@ -104,13 +109,6 @@ input[type="checkbox"]:checked {
 .app > .dial { top: 16px; right: 16px; }
 .app > .drill { top: 20px; left: calc(var(--panel) + 32px); }
 
-/* A page without the map behind it puts the same pieces in the flow. */
-:not(.app) > .drill { margin: 10px 20px 0; }
-.sheet > .drill { margin: 0 0 12px; }
-.masthead { display: flex; flex-wrap: wrap; align-items: center; }
-.masthead > .head { flex: 1; }
-.masthead > .dial { flex-wrap: wrap; height: auto; min-height: 48px; margin: 8px 14px; box-shadow: var(--ring); }
-
 /* The ask box, also used to change a board in words. */
 .prompt {
   display: flex; flex-wrap: wrap; align-items: flex-end; padding: 14px 8px 8px;
@@ -133,14 +131,6 @@ input[type="checkbox"]:checked {
 form.prompt > button.send { width: 44px; min-height: 44px; margin-left: auto; padding: 0; background: var(--ink); color: #fff; } /* a page's own rules must not stretch it */
 form.prompt > button.send:hover { background: #30353b; color: #fff; }
 .send .stop { width: 14px; height: 14px; border-radius: 4px; background: currentColor; }
-
-/* In a list, only an order and an alert are coloured. */
-.tag { font-weight: 600; }
-.tag.inside_order, .tag.inside_alert { display: inline-block; padding: 1px 10px; border-radius: 12px; background: var(--order); color: #fff; }
-.tag.inside_alert { background: var(--alert); color: var(--ink); }
-.checks li { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--line); }
-.checks label { display: flex; flex: 1; gap: 12px; cursor: pointer; }
-.checks li > .soft { flex: none; }
 
 /* An official status. White, unless the place is under an order or alert, or could not be checked. */
 .plate { padding: 16px 18px 18px; border-radius: 26px; background: #fff; box-shadow: var(--ring), 0 10px 26px -16px #15221c4d; }
@@ -166,10 +156,11 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
 .num.inside_alert { background: var(--alert); box-shadow: none; }
 .num.unknown { background: var(--ink); color: #fff; }
 
-.sheet { width: min(480px, 100vw); max-width: none; max-height: 100dvh; margin: auto; padding: 24px; border: 0; border-radius: 28px; box-shadow: var(--float); color: inherit; overflow: auto; }
+.sheet { width: min(520px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 20px; border: 0; border-radius: 28px; background: #fafbf9; box-shadow: var(--float); color: inherit; overflow: auto; overflow-wrap: anywhere; }
 .sheet::backdrop { background: #15181c99; }
-.sheet > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
-.sheet h1 { font-size: 26px; }
+.sheet > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.sheet h1 { font-size: 24px; line-height: 1.15; letter-spacing: -.03em; }
+.sheet .drill { margin: 0; }
 
 /* A narrower wide screen: the drill label goes under the number to call. */
 @media (min-width: 801px) and (max-width: 1059px) {
@@ -212,7 +203,8 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
   .prompt > button:not(.send) { order: -1; width: 44px; padding: 0; font-size: 0; }
   .prompt > :is(button:not(.send)) .icon { width: 22px; height: 22px; }
   .plate h2.act { font-size: min(34px, 8.8vw); } /* "EmergencyInfoBC." must not break */
-  .sheet { min-height: 100dvh; padding: 16px; border-radius: 0; }
+  /* From the bottom, with a top that stays put: a keyboard only takes from its foot. */
+  .sheet { inset: 48px 0 0; width: 100%; height: calc(100dvh - 48px); max-height: none; margin: 0; padding: 16px; border-radius: 28px 28px 0 0; }
 }
 @media (max-width: 359px) { .app > .head .brand .name { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } .app > .head .brand { padding: 0 9px; } }
 
@@ -222,7 +214,7 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
 @media (prefers-contrast: more) { :root { --soft: #2c3138; --line: #15181c73; } }
 @media (forced-colors: active) {
   .panel, .card, .plate, .prompt, button, .dial, .drill { border: 1px solid; }
-  input[type="checkbox"] { appearance: auto; }
+  input[type="checkbox"], select { appearance: auto; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .panel { transition: top .2s ease; }
