@@ -84,6 +84,7 @@ def test_the_function_leaves_out_only_what_it_does_not_read() -> None:
             for p in patterns
         )
 
+    assert FUNCTION["includeFiles"] == "vercel.json"  # serving.py reads the security headers from it
     needed = ["api/index.py", "vercel.json", "pyproject.toml", "uv.lock"]
     needed += [str(f.relative_to(ROOT)) for f in (ROOT / "server/firelens").rglob("*")
                if f.is_file() and "__pycache__" not in f.parts]
