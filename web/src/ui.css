@@ -13,7 +13,7 @@
 }
 :root {
   --ink: #15181c; --soft: #59606a; --fill: #15181c0d; --press: #15181c17; --line: #15181c17; --blue: #0a5bc4;
-  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed; --wash: #f1f3f3; --paper: #fff;
+  --order: #ae1230; --alert: #ffcb3d; --glass: #fbfcfaed; --pill: #fbfcfa; --wash: #f1f3f3; --paper: #fff;
   --ring: 0 0 0 1px var(--line);
   --lift: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 6px 18px -6px #15221c47;
   --float: 0 0 0 1px #15181c0f, 0 1px 2px #15181c14, 0 18px 48px -12px #15221c52;
@@ -92,7 +92,7 @@ input[type="checkbox"]:checked {
 .head nav a::before, .dial a::before { content: ""; position: absolute; inset: -4px 0; } /* a 44px target */
 .head nav a[aria-current] { background: #fff; color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px #15181c29; }
 
-.dial { display: flex; width: fit-content; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: var(--glass); box-shadow: var(--lift); font-size: 15px; white-space: nowrap; }
+.dial { display: flex; width: fit-content; align-items: center; gap: 10px; height: 48px; padding: 0 6px 0 18px; border-radius: 24px; background: var(--pill); box-shadow: var(--lift); font-size: 15px; white-space: nowrap; }
 .dial .ask { margin-right: -6px; }
 .dial a { position: relative; display: flex; align-items: center; height: 36px; color: var(--ink); font-weight: 600; text-decoration: none; }
 .dial .call .icon { display: none; }
@@ -192,7 +192,7 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
   .panel > .foot { padding: 0 12px 10px; }
 
   .app > .head { position: absolute; z-index: 10; top: 14px; left: 14px; gap: 8px; padding: 0; }
-  .app > .head .brand, .app > .head nav a { height: 44px; border-radius: 22px; background: var(--glass); box-shadow: var(--lift); font-size: 15px; font-weight: 550; color: var(--ink); }
+  .app > .head .brand, .app > .head nav a { height: 44px; border-radius: 22px; background: var(--pill); box-shadow: var(--lift); font-size: 15px; font-weight: 550; color: var(--ink); }
   .app > .head .brand { flex: none; gap: 8px; padding: 0 15px 0 9px; font-weight: 650; letter-spacing: -.015em; }
   .app > .head .logo { width: 26px; height: 26px; }
   /* "Start a new question" sits at the end of the name's pill: there is no room for a pill of its own. */
@@ -217,7 +217,7 @@ form.prompt > button.send:hover { background: #30353b; color: #fff; }
 @media (max-width: 359px) { .app > .head .brand .name { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } .app > .head .brand { padding: 0 9px; } }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .panel, .dial, .app > .head .brand, .app > .head nav a { background: #fbfcfa; backdrop-filter: none; }
+  .panel { background: var(--pill); backdrop-filter: none; }
 }
 @media (prefers-contrast: more) { :root { --soft: #2c3138; --line: #15181c73; } }
 @media (forced-colors: active) {

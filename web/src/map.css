@@ -6,7 +6,7 @@
 .map.picking .maplibregl-canvas { cursor: crosshair !important; }
 .map-top, .map-tools, .map-foot { position: absolute; z-index: 2; }
 .map-top { z-index: 3; top: 72px; right: 80px; left: calc(var(--left) + 16px); display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
-.map-note { max-width: 360px; padding: 9px 16px; border-radius: 18px; background: var(--glass); box-shadow: var(--lift); font-size: 13px; line-height: 1.35; pointer-events: auto; }
+.map-note { max-width: 360px; padding: 9px 16px; border-radius: 18px; background: var(--pill); box-shadow: var(--lift); font-size: 13px; line-height: 1.35; pointer-events: auto; }
 .map-note.pick { background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; }
 /* By keyboard: a cross at the middle of the part of the map in sight, which is the spot Enter checks. */
 .map .keys, .map .cross { display: none; }
@@ -14,7 +14,7 @@
 .map:has(.maplibregl-canvas:focus-visible) .cross { display: block; position: absolute; z-index: 1; width: 28px; height: 28px; margin: -14px; pointer-events: none; left: calc(50% + (var(--left) - var(--right)) / 2); top: calc(50% + (var(--over) - var(--under)) / 2); background: linear-gradient(var(--ink) 0 0) center / 100% 2px no-repeat, linear-gradient(var(--ink) 0 0) center / 2px 100% no-repeat; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff); }
 
 /* Zoom, 3D, and the legend with the list of records, in one column. */
-.map-tools { z-index: 4; top: 80px; right: 16px; display: flex; flex-direction: column; width: 48px; border-radius: 24px; background: var(--glass); box-shadow: var(--lift); }
+.map-tools { z-index: 4; top: 80px; right: 16px; display: flex; flex-direction: column; width: 48px; border-radius: 24px; background: var(--pill); box-shadow: var(--lift); }
 .map-tools > button, .map-tools summary {
   display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border-radius: 24px; background: none;
   font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
