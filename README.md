@@ -4,9 +4,9 @@
 records say, and leave with something done: a checklist for your household, a message to your
 family, or a place saved to check again.
 
-[![Watch the 80-second film: a map of Peachland with a fire in the hills above it, and the question “Should I be worried?”](docs/media/firelens-poster.jpg)](docs/media/firelens.mp4)
+https://github.com/user-attachments/assets/1d3e766a-d62f-4e32-9946-70950bd860e5
 
-**[Watch the 80-second film](docs/media/firelens.mp4)** (with sound and captions). The fire in it is invented.
+**Watch the 80-second film above** (with sound and captions). The fire in it is invented. [Download the film](docs/media/firelens.mp4).
 
 > An independent project, not an emergency service. In danger, call 911. For orders and alerts, use
 > [EmergencyInfoBC](https://www.emergencyinfobc.gov.bc.ca/) and your local authority.
