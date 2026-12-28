@@ -38,7 +38,8 @@ def still_clock(monkeypatch) -> None:
 
 def test_map_and_place_checks_need_no_model() -> None:
     c = client()
-    assert c.get("/api/health").json()["ai"] is False
+    health = c.get("/api/health").json()
+    assert health["ai"] is False and health["boards"] is False
     data = c.get("/api/map").json()
     assert data["source"] == "drill" and len(data["features"]) == 10
     assert c.post("/api/situation", json={"place": "Peachland"}).json()["level"] == "inside_order"
@@ -100,7 +101,8 @@ def test_the_spend_cap_is_seen_by_every_server(database) -> None:
     other = Script()
     with client(Script(say("Hello.")), database_url=database, daily_usd_cap=0.0005) as a:
         with client(other, database_url=database, daily_usd_cap=0.0005) as b:
-            assert b.get("/api/health").json()["ai"] is True
+            health = b.get("/api/health").json()
+            assert health["ai"] is True and health["boards"] is True
             assert ask(a, "hi")[-1]["written_by"] == "model"
             assert b.get("/api/health").json()["ai"] is False
             assert ask(b, "Kelowna")[-1]["written_by"] == "records" and other.seen == []
@@ -117,13 +119,13 @@ def test_the_rate_limit_is_shared_by_every_server(database, still_clock) -> None
 
 def test_a_conversation_moves_between_servers(database) -> None:
     towns = ("Vernon", "Kelowna", "Penticton", "Kamloops")  # the latest three are offered, in order
-    first = Script(use(*[call("check_place", place=t) for t in towns]), say("Looked at all of them."))
+    first = Script(use(*[call("check_place", place=t) for t in towns]), say("Looked at all of them: {{fire:D00001.name}}."))
     second = Script(say("Yes."))
     with client(first, database_url=database) as a, client(second, database_url=database) as b:
         ask(a, "Where are fires?")
         ask(b, "And now?")
     messages = second.seen[-1][1]
-    assert any(m.get("content") == "Looked at all of them." for m in messages)
+    assert any(m.get("content") == "Looked at all of them: Drill Ridge." for m in messages)
     about = json.loads(messages[-1]["content"].split("<context>")[1].removesuffix("</context>"))
     assert [r["place"] for r in about["looked_up_earlier"]] == list(towns[1:])
     [(key, busy)] = query(database, "SELECT id_hash, busy_until FROM conversations")

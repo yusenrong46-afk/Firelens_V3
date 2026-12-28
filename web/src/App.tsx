@@ -178,6 +178,7 @@ export function App() {
 
   const home = turns.length === 0;
   const off = !!health && !health.ai;
+  const boards = !!health?.boards; // offered once the server says it has them
   const labels = places.map((p) => p.label);
   const mine = (
     <SavedPlaces saved={saved.filter((s) => s.source === (data?.source ?? s.source))} news={news} title={!home}
@@ -186,7 +187,7 @@ export function App() {
   );
 
   const head = (
-    <Head on="map" key="head">
+    <Head on="map" boards={boards} key="head">
       {!home && <button className="fresh round" aria-label="Start a new question" onClick={restart}><Icon name="pen" size={21} /></button>}
     </Head>
   );
@@ -208,7 +209,7 @@ export function App() {
           <p className="lead">Answers come from official wildfire records.</p>
           <Counts data={data} error={mapError} onShow={(refs) => look({ refs })} />
           {mine}
-          {!phone && (
+          {!phone && boards && (
             <a className="boards card" href="/boards">
               <Icon name="building" size={21} />
               <span><b>Looking after several buildings?</b> <span className="soft">One board, ranked by official status.</span></span>

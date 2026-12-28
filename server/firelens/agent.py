@@ -33,9 +33,7 @@ from .llm import Message, Model, ModelError, Reply, ToolCall
 from .places import PlaceNotFound, Places
 from .router import Router
 from .settings import Settings
-from .situation import Level
-
-URGENT = (Level.ORDER, Level.ALERT, Level.UNKNOWN)  # code states these above the model's words
+from .situation import URGENT
 
 PROMPT = """You are FireLens, a wildfire map assistant for people in British Columbia. Help them understand \
 what official records say and take a useful next step. You control their map.
@@ -178,7 +176,8 @@ async def _front(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["fr
                 turn.offered |= {p.id: p for p in found}
             turn.searched = True
         elif end.name == "hand_off":
-            if tools.HandOff.model_validate_json(end.arguments).to == "main":
+            to = tools.HandOff.model_validate_json(end.arguments).to
+            if to == "main" or not limits.database_url:  # without a database there are no boards to offer
                 return over
             write({"type": "ui", "ui": {"type": "build", "text": turn.question}})
             return _done(BUILD)
@@ -254,6 +253,7 @@ async def _check(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["pu
     draft, problems = _draft(final, reply.text)
     with tracing.span("checks", "chain", {"draft": draft.text}) as out:
         problems = problems or turn.session.ledger.problems(draft.text, turn.question)
+        problems = problems or turn.context.omissions(draft.text)
         out["problems"] = problems
     if not problems:
         return _done(draft.text, draft.follow_ups)

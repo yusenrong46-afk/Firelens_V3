@@ -6,6 +6,8 @@ family, or a place saved to check again.
 
 https://github.com/user-attachments/assets/1d3e766a-d62f-4e32-9946-70950bd860e5
 
+**[Try the demo](https://firelens-demo.cloud.run)**: every fire in it is invented, and boards are switched off there.
+
 **Watch the 80-second film above** (with sound and captions). The fire in it is invented. [Download the film](docs/media/firelens.mp4).
 
 > An independent project, not an emergency service. In danger, call 911. For orders and alerts, use
@@ -13,7 +15,7 @@ https://github.com/user-attachments/assets/1d3e766a-d62f-4e32-9946-70950bd860e5
 
 **Status (alpha).** The map, place checks, checklists and messages work on live official feeds with
 no AI. The agent and the board builder have been evaluated live on invented fires (below). Boards, for
-people who look after several buildings, are at `/boards`: describe them in a sentence or add them one by one.
+people who look after several buildings, are at `/boards` on a server with a database: describe them in a sentence or add them one by one.
 Nobody outside the project has used it yet.
 
 ## Run it
@@ -48,6 +50,8 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
   and shown above the model's words.
 - **The model cannot type a fact.** It writes `{{fire:K51490.size}}` and code fills it in. A slot no tool
   returned does not exist, so the draft is sent back.
+- **What was found cannot be left out.** If records turn up near a place and the draft uses none of them, it is sent
+  back too, whatever its wording or language. This catches "there are no fires near you" when the records say otherwise.
 - **No list of allowed questions.** Nano has no records tools, so it can only answer from approved passages or
   hand over. Each answer shows its route and cost.
 - **An order comes first.** If the place is inside an order, code puts "leave now" above whatever the model wrote.
@@ -85,6 +89,8 @@ Live runs, 2026-12-26, three attempts per case, no critical misses ([`evals/resu
 | Routed: Nano, then Flash (the product) | 112 of 114 | 52 of 54 | $0.0006 | 7.4 s / 13.8 s |
 | Nano alone, with all tools | 113 of 114 | 52 of 54 | $0.0003 | 4.9 s / 9.2 s |
 | Flash alone | 112 of 114 | 53 of 54 | $0.0006 | 6.7 s / 12.8 s |
+
+These runs came before FireLens began sending back drafts that leave out records found nearby.
 
 **These cases do not separate the three.** Attempts at the same case are not independent, so the true uncertainty is
 wider than 114 attempts suggest. What does differ: the router answers general questions in about 1 s against Flash's 3 s, and is

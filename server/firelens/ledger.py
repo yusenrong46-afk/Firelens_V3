@@ -26,6 +26,7 @@ _COUNT = re.compile(
     r"(?:fires?|wildfires?|orders?|alerts?|evacuations?|kilomet\w+|km|hectares?|ha|homes?|people)\b",
     re.I,
 )
+_FROM = re.compile(r"\S+ km from (.+?)(?: \(from its mapped edge\))?")  # how add_near writes a distance
 _NEGATED = re.compile(r"\b(cannot|can't|can not|not|never|unable|whether|if)\b[^.!?]*$", re.I)
 
 
@@ -104,7 +105,17 @@ class Ledger:
         return out
 
     def fill(self, text: str) -> str:
+        # A distance already reads "4.0 km from Kelowna". Models sometimes write "from Kelowna" after it as well.
+        for key in set(SLOT.findall(text)):
+            if ".distance@" in key and (said := _FROM.fullmatch(self.facts[key])):
+                again = rf"(\{{\{{\s*{re.escape(key)}\s*\}}\}})\s+from\s+{re.escape(said.group(1))}(?!\w)"
+                text = re.sub(again, r"\1", text, flags=re.I)
         return SLOT.sub(lambda m: self.facts[m.group(1)], text)
+
+    def subjects(self, text: str) -> set[str]:
+        """What a draft's slots are about: the ref of a record, or a count's whole key."""
+        keys = SLOT.findall(text)
+        return {k if k.startswith("count.") else k.split("@")[0].rsplit(".", 1)[0] for k in keys}
 
     def cited(self, text: str) -> list[str]:
         refs = [k.split("@")[0].rsplit(".", 1)[0] for k in SLOT.findall(text)]

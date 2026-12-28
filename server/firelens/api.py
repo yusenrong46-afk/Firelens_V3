@@ -170,6 +170,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         return {
             "source": settings.source,
             "ai": model is not None and await budget.open(),
+            "boards": bool(settings.database_url),
             "policy": settings.policy,
             "models": {k: t.model for k, t in settings.tiers.items()},
         }

@@ -72,7 +72,7 @@ const sent = (key: string) => calls.filter((c) => `${c.method} ${c.path}` === ke
 beforeEach(() => {
   calls = [];
   routes = {
-    "GET /api/health": () => Response.json({ source: "drill", ai: true }),
+    "GET /api/health": () => Response.json({ source: "drill", ai: true, boards: true }),
     "GET /api/map": () => Response.json({ source: "drill", taken_at: "", taken_at_text: "", layers: {}, features: [] }),
     "GET /api/boards/abc": () => Response.json(boardView()),
   };
@@ -215,9 +215,17 @@ test("an approval refused because a newer preview is waiting shows that one and 
   await waitFor(() => expect(sent("POST /api/build/d1/approve")[1]?.body).toEqual({ preview: "pv2" }));
 });
 
+test("a server without boards says so instead of taking a description it cannot save", async () => {
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: true, boards: false });
+  render(<Boards />);
+  await screen.findByRole("heading", { level: 1, name: "Boards are not available here" });
+  expect(screen.getByRole("link", { name: "Go to the map" }).getAttribute("href")).toBe("/");
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+
 test("without the assistant, buildings are added one by one and saved only at the end", async () => {
   const candidates = [{ label: "210 Mill St, Nelson, BC", lat: 49.5, lon: -117.3, exact: true }];
-  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false });
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false, boards: true });
   routes["POST /api/situation"] = (call) => (call.body.point
     ? Response.json(situation("fire_nearby", { place: call.body.point }))
     : refuse(404, "No single B.C. match for “210 Mill St”.", { candidates }));
@@ -411,7 +419,7 @@ test("a building that moved, or cannot be checked, has no news", () => {
 
 test("on a saved board a building is added, with a choice of places, and the board renamed", async () => {
   const candidates = [{ label: "210 Mill St, Nelson, BC", lat: 49.5, lon: -117.3, exact: true }];
-  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false });
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false, boards: true });
   routes["POST /api/boards/abc/ops"] = (call) => (call.body.ops.at(-1).op === "add_site" && !call.body.ops.at(-1).spot
     ? refuse(422, "No single B.C. match for “210 Mill St”.", { candidates })
     : Response.json({ ...boardView(), version: call.body.version + 1 }));
@@ -431,7 +439,7 @@ test("on a saved board a building is added, with a choice of places, and the boa
 });
 
 test("without the assistant, removing something leaves the focus beside Undo", async () => {
-  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false });
+  routes["GET /api/health"] = () => Response.json({ source: "drill", ai: false, boards: true });
   routes["POST /api/boards/abc/ops"] = () => Response.json({ ...boardView(), version: 2 });
   await openBoard();
   await screen.findByText("The assistant is off.");

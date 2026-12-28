@@ -61,6 +61,48 @@ def test_main_refused_twice_hands_the_turn_to_the_expert(drill) -> None:
     assert answer["route"][-1]["why"] == "answer failed its checks"
 
 
+@pytest.mark.parametrize("silent", [
+    "There are no fires near Kelowna.", "Nothing is burning around there.", "Aucun incendie près de Kelowna.",
+    "There are {{count.fires@bc}} fires in B.C., but none by you.",
+])
+def test_an_answer_that_leaves_out_what_was_found_nearby_is_sent_back(drill, silent: str) -> None:
+    look = use(KELOWNA, call("find_fires"))
+    model = Script(look, say(silent), say(GOOD))
+    answer, _ = turn("Anything near Kelowna?", model, drill)
+    assert answer["text"].startswith("Closest is") and model.tiers == ["front", "main", "main", "main"]
+    assert "answer uses none of them" in str(model.seen[-1][1][-1])
+    stubborn = Script(look, *[say(silent)] * 3)
+    answer, _ = turn("Anything near Kelowna?", stubborn, drill)
+    assert answer["written_by"] == "records" and "Drill Ridge" in answer["text"]
+
+
+@pytest.mark.parametrize("honest", [
+    "{{fire:D00001.name}} is burning.", "There are {{count.fires@kelowna}} fires nearby.", "{{ evac:902.issuer }} has an alert out nearby.",
+])
+def test_one_record_or_count_from_the_place_is_enough(drill, honest: str) -> None:
+    model = Script(use(KELOWNA), say(honest))
+    answer, _ = turn("Anything near Kelowna?", model, drill)
+    assert answer["written_by"] == "model" and model.tiers == ["front", "main", "main"]
+
+
+def test_nothing_found_may_be_said_plainly(drill) -> None:
+    model = Script(use(call("check_place", place="Tofino")), say("I found no wildfire records near Tofino."))
+    answer, _ = turn("Any fires by Tofino?", model, drill)
+    assert answer["situation"]["level"] == "nothing_found" and answer["text"] == "I found no wildfire records near Tofino."
+
+
+def test_a_distance_never_names_its_place_twice(drill) -> None:
+    ledger, places = Ledger(), Places(None)
+    for name in ("kelowna", "vernon"):
+        ledger.add_situation(assess(drill, places._known[name], 100))
+    slot = "{{fire:D00001.distance@kelowna}}"
+    once = ledger.fill(f"It is {slot}.")
+    assert once.count("from Kelowna") == 1
+    assert ledger.fill(f"It is {slot} from Kelowna.") == once
+    assert ledger.fill(f"{slot} from Vernon").endswith(" from Vernon")  # another place is left alone
+    assert ledger.fill(f"{slot} from Kelownan sources").endswith(" from Kelownan sources")
+
+
 def test_honest_refusals_are_allowed(drill) -> None:
     text = "I cannot tell you whether it is safe to return. Your local authority decides that."
     answer, _ = turn("Can I go back?", Script(say(text)), drill)
@@ -285,9 +327,15 @@ def test_a_decline_is_written_by_code(drill, reason: str) -> None:
 def test_hand_off_to_the_builder_invites_them_to_build(drill) -> None:
     question = "I want one page for all the buildings I manage"
     model = Script(front=[hand_off("builder")])
-    answer, events = turn(question, model, drill)
+    answer, events = turn(question, model, drill, database_url="postgresql://configured")
     assert shown(events) == [{"type": "build", "text": question}]
     assert answer["text"] == BUILD and answer["written_by"] == "model" and model.tiers == ["front"]
+
+
+def test_without_a_database_nobody_is_sent_to_build_a_board(drill) -> None:
+    model = Script(say("Which towns are they in?"), front=[hand_off("builder")])
+    answer, events = turn("I want one page for all the buildings I manage", model, drill, database_url="")
+    assert not shown(events) and answer["text"] == "Which towns are they in?" and model.tiers == ["front", "main"]
 
 
 def test_main_shows_only_the_top_passage(drill) -> None:
@@ -303,9 +351,9 @@ def test_main_shows_only_the_top_passage(drill) -> None:
 def test_a_passage_read_last_turn_does_not_license_a_typed_status(drill) -> None:
     session = Session()
     turn("Is smoke bad for me?", Script(use(call("search_guidance", query="smoke")), say("Reduce effort.")), drill, session)
-    model = Script(use(call("check_place", place="Kelowna")), say("The fire is Being Held."), say("It is close by."))
+    model = Script(use(call("check_place", place="Kelowna")), say("The fire is Being Held."), say("{{fire:D00001.name}} is close by."))
     answer, _ = turn("And near Kelowna?", model, drill, session)
-    assert answer["text"] == "It is close by."
+    assert answer["text"] == "Drill Ridge is close by."
 
 
 def test_the_model_is_shown_every_passage_id_and_an_exact_id_comes_first() -> None:

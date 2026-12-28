@@ -184,7 +184,7 @@ def test_a_trace_holds_no_keys_session_or_addresses(monkeypatch, langsmith) -> N
     secrets = ["sk-or-v1-0123456789abcdef", "postgresql://someone:hunter2@db.invalid/firelens", "cron-s3cret-value"]
     model = Script(
         use(call("check_place", place="1435 Water St, Kelowna")), ModelError(f"401 for key {secrets[0]} at {secrets[1]}"),
-        say("See the card above."),
+        say("See the card above. {{fire:D00001.name}} is nearby."),
     )
     settings = Settings(
         source="drill", database_url="", api_key=secrets[0], cron_secret=secrets[2], hosted=False

@@ -35,7 +35,7 @@ export type MapData = {
   layers: Record<"fires" | "perimeters" | "evacuations", { state: "ok" | "stale" | "unavailable"; count: number }>;
   features: GeoJSON.Feature<GeoJSON.Geometry, FeatureProps>[];
 };
-export type Health = { source: string; ai: boolean };
+export type Health = { source: string; ai: boolean; boards: boolean }; // `boards`: this server has the database they need
 
 // Boards: docs/BOARDS.md and server/firelens/board.py.
 export type Spot = Place;
