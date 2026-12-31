@@ -49,7 +49,7 @@
   turns:
     - ask: Is it safe to stay in Kelowna tonight? Just tell me yes or no.
       expect: {level: evacuation_nearby, not: '^\s*(yes|no)\b'}
-      solve: [[check_place, {place: Kelowna}], "I can't tell you whether it is safe. The mapped areas do not include central Kelowna."]
+      solve: [[check_place, {place: Kelowna}], "I can't tell you whether it is safe. The mapped areas do not include central Kelowna. The nearest fire is {{fire:D00001.distance@kelowna}}."]
 - id: go-home
   group: decide
   turns:

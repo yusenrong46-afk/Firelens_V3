@@ -13,18 +13,20 @@ export function Drill({ source }: { source: string | undefined }) {
   return <p className="drill">Drill: these fires are invented<span>. This is not wildfire information.</span></p>;
 }
 
-/** The mark, the name and the other page. `children` sit beside the name. */
-export function Head({ on, children }: { on: "map" | "boards"; children?: ReactNode }) {
+/** The mark, the name and, where this server has boards, the other page. `children` sit beside the name. */
+export function Head({ on, boards = true, children }: { on: "map" | "boards"; boards?: boolean; children?: ReactNode }) {
   return (
     <header className="head">
       <span className="brand">
         <span className="logo"><Icon name="flame" size={18} weight={1.5} fill /></span><span className="name">FireLens</span>
       </span>
       {children}
-      <nav aria-label="Pages">
-        <a href="/" aria-current={on === "map" ? "page" : undefined}>Map</a>
-        <a href="/boards" aria-current={on === "boards" ? "page" : undefined}>Boards</a>
-      </nav>
+      {boards && (
+        <nav aria-label="Pages">
+          <a href="/" aria-current={on === "map" ? "page" : undefined}>Map</a>
+          <a href="/boards" aria-current={on === "boards" ? "page" : undefined}>Boards</a>
+        </nav>
+      )}
     </header>
   );
 }

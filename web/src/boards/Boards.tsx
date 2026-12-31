@@ -50,6 +50,14 @@ function Start({ deleted, onSaved }: { deleted: string; onSaved: (id: string, to
   useEffect(() => { getHealth().then(setHealth, () => {}); }, []);
   const off = health?.ai === false;
 
+  if (health?.boards === false) return (
+    <Shell name="start" data={data} source={health.source} chart={{ view: "draft", sites: [], near: [] }}>
+      <h1>Boards are not available here</h1>
+      <p className="soft">This copy of FireLens has nowhere to save a board. The map and questions still work.</p>
+      <p><a className="button primary" href="/">Go to the map</a></p>
+    </Shell>
+  );
+
   const preview = draft.shown?.type === "preview" ? draft.shown : null;
   const rows = byHand ? ranked(added, Object.fromEntries(added.map((a) => [a.id, a])))
     : preview ? ranked(preview.board.sites, preview.sites) : [];

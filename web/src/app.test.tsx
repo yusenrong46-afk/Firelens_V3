@@ -33,16 +33,18 @@ const map = { source: "drill", taken_at: "2026-08-14T17:00:00Z", taken_at_text: 
 
 let events: object[] = [];
 let place: Situation = base;
+let boards = true;
 let live: ReadableStream<Uint8Array> | null = null; // a stream the test writes to as it goes
 const sse = (e: object) => `data: ${JSON.stringify(e)}\n\n`;
 beforeEach(() => {
   place = base;
   events = [];
+  boards = true;
   live = null;
   vi.stubGlobal("fetch", vi.fn(async (path: string) => {
     if (path === "/api/ask") return new Response(live ?? events.map(sse).join(""));
     const body = {
-      "/api/health": { source: "drill", ai: true }, "/api/map": map, "/api/situation": place,
+      "/api/health": { source: "drill", ai: true, boards }, "/api/map": map, "/api/situation": place,
       "/api/plan": { level: "inside_order", message: "An order.", steps: [] },
     }[path];
     return Response.json(body);
@@ -180,6 +182,17 @@ test("an offer to build a board leads there", async () => {
   submit("I look after six buildings");
   await screen.findByText("leave");
   expect(screen.getByRole("link", { name: "Build a board" }).getAttribute("href")).toBe("/boards");
+});
+
+test("boards are offered only where the server has them", async () => {
+  render(<App />);
+  expect((await screen.findByRole("link", { name: "Boards" })).getAttribute("href")).toBe("/boards");
+  expect(screen.getByRole("link", { name: /Looking after several buildings/ })).toBeTruthy();
+  cleanup();
+  boards = false;
+  render(<App />);
+  await screen.findByText(/fires are invented/);
+  expect(screen.queryByRole("link", { name: /Boards|several buildings/ })).toBeNull();
 });
 
 test("a layer that could not be loaded is said to be unavailable, never counted", async () => {

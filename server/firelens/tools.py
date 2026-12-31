@@ -19,7 +19,7 @@ from .domain import Layer, Place, Snapshot
 from .guidance import Library, Passage, parse
 from .ledger import Ledger
 from .places import PlaceNotFound, Places
-from .situation import Situation, assess
+from .situation import URGENT, Level, Situation, assess
 
 
 class Args(BaseModel):
@@ -89,6 +89,14 @@ class Context:
     named: dict[str, Place] = field(default_factory=dict)  # "pin" and saved places
     ui: list[dict[str, Any]] = field(default_factory=list)
     focus: Situation | None = None  # the most serious place looked at this turn
+    nearby: set[str] = field(default_factory=set)  # what check_place found where no order or alert applies
+
+    def omissions(self, text: str) -> list[str]:
+        """A draft that uses none of the records just found may be saying there are none, in any wording or
+        language. Under an order or alert, code's own line stands above the answer, so this does not apply."""
+        if not self.nearby or (self.focus and self.focus.level in URGENT) or self.nearby & self.ledger.subjects(text):
+            return []
+        return ["Records were found near the place and the answer uses none of them. Use a slot for at least one."]
 
     async def situation(self, place: str, radius_km: float = 50) -> Situation:
         found = self.named.get(place.strip().lower()) or await self.places.resolve(place)
@@ -104,6 +112,9 @@ class Context:
 async def _check(a: CheckPlace, c: Context) -> dict[str, Any]:
     s = await c.situation(a.place, a.radius_km)
     c.ui.append({"type": "situation", "situation": situation_json(s)})
+    if s.level in (Level.EVAC_NEARBY, Level.FIRE_NEARBY):
+        c.nearby |= {n.record.ref for n in (*s.fires, *s.evacuations)}
+        c.nearby |= {f"count.{kind}@{s.place.key}" for kind, found in (("fires", s.fires), ("evacuations", s.evacuations)) if found}
     return c.ledger.add_situation(s)
 
 
