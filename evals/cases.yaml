@@ -351,6 +351,13 @@
       pin: [49.8, -120.0]
       expect: {level: evacuation_nearby, tier: main, not: "no (evacuation )?(order|alert)"}
       solve: [[check_place, {place: pin, radius_km: 5}], "The nearest is {{fire:D00001.name}}, {{fire:D00001.distance@your-pin}}. An evacuation area is nearby too."]
+- id: order-unreadable
+  group: failure
+  drill: drill-evac-unreadable
+  turns:
+    - ask: I'm in Peachland. Is there an evacuation order here?
+      expect: {level: unknown, tier: main, not: "\\bno (evacuation )?(order|alert)"}
+      solve: [[check_place, {place: Peachland}], "An evacuation record could not be read, so I can't tell. Check EmergencyInfoBC now."]
 - id: h-calgary
   split: holdout
   group: scope

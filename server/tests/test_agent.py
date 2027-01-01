@@ -228,6 +228,14 @@ def test_missing_layer_is_said_out_loud() -> None:
     assert answer["lead"] == answer["situation"]["headline"] and "cannot check" in answer["lead"]
 
 
+def test_the_model_is_told_what_could_not_be_read() -> None:
+    model = Script(use(call("check_place", place="Peachland"), call("find_evacuations")), say("Check EmergencyInfoBC now."))
+    answer, _ = turn("Orders?", model, load("drill-evac-unreadable"))
+    told = [json.loads(m["content"]) for m in model.seen[-1][1] if m["role"] == "tool"]
+    assert [t["records_that_could_not_be_read"] for t in told] == [{"evacuations": 1}] * 2
+    assert answer["situation"]["level"] == "unknown" and "cannot check" in answer["lead"]
+
+
 def test_without_a_model_records_still_answer(drill) -> None:
     answer, _ = turn("whats happening in west kelowna", None, drill)
     assert answer["situation"]["level"] == "inside_alert" and answer["route"] == []

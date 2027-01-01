@@ -20,7 +20,7 @@ EVAC_NEARBY_KM = 15.0
 class Level(StrEnum):
     ORDER = "inside_order"
     ALERT = "inside_alert"
-    UNKNOWN = "unknown"  # the evacuation layer is missing: say so before anything else
+    UNKNOWN = "unknown"  # an order here could have been missed: say so before anything else
     EVAC_NEARBY = "evacuation_nearby"
     FIRE_NEARBY = "fire_nearby"
     NOTHING_FOUND = "nothing_found"
@@ -44,6 +44,7 @@ class Situation:
     evacuations: tuple[Near, ...]
     fires: tuple[Near, ...]
     snapshot: Snapshot
+    evacuations_unknown: bool = False  # the layer is missing, or a record here or nearby could not be read
 
     @property
     def inside(self) -> tuple[Near, ...]:
@@ -82,12 +83,14 @@ def assess(snapshot: Snapshot, place: Place, radius_km: float = RADIUS_KM) -> Si
     fires.sort(key=lambda n: n.km)
     evacuations.sort(key=lambda n: (n.km, n.record.status != "Order"))
 
+    layer = snapshot.layers[Layer.EVACUATIONS]
+    unknown = layer.state is LayerState.UNAVAILABLE or any(g is None or km_to(g) <= EVAC_NEARBY_KM for g in layer.unread)
     inside = {n.record.status for n in evacuations if n.km == 0}
     if "Order" in inside:
         level = Level.ORDER
     elif "Alert" in inside:
         level = Level.ALERT
-    elif snapshot.layers[Layer.EVACUATIONS].state is LayerState.UNAVAILABLE:
+    elif unknown:
         level = Level.UNKNOWN
     elif any(n.km <= EVAC_NEARBY_KM for n in evacuations):
         level = Level.EVAC_NEARBY
@@ -97,4 +100,4 @@ def assess(snapshot: Snapshot, place: Place, radius_km: float = RADIUS_KM) -> Si
         level = Level.UNKNOWN
     else:
         level = Level.NOTHING_FOUND
-    return Situation(place, radius_km, level, tuple(evacuations), tuple(fires), snapshot)
+    return Situation(place, radius_km, level, tuple(evacuations), tuple(fires), snapshot, unknown)

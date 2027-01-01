@@ -57,7 +57,9 @@ def test_unreadable_records_are_counted_not_hidden() -> None:
     good = DrillSource("drill")._data["layers"]["fires"]
     bad = {"type": "Feature", "geometry": None, "properties": {}}
     view = read_features(Layer.FIRES, [*good, bad], DrillSource("drill").now())
-    assert view.skipped == 1 and len(view.records) == len(good)
+    assert view.skipped == 1 and len(view.records) == len(good) and view.unread == (None,)
+    placed = read_features(Layer.FIRES, [*good, {**good[0], "properties": {}}], DrillSource("drill").now())
+    assert placed.unread[0] is not None and placed.unread[0].geom_type == "Point"
     with pytest.raises(FeedError):
         read_features(Layer.FIRES, [bad], DrillSource("drill").now())
 

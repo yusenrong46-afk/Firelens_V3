@@ -32,7 +32,7 @@ export type FeatureProps = {
 };
 export type MapData = {
   source: string; taken_at: string; taken_at_text: string;
-  layers: Record<"fires" | "perimeters" | "evacuations", { state: "ok" | "stale" | "unavailable"; count: number }>;
+  layers: Record<"fires" | "perimeters" | "evacuations", { state: "ok" | "stale" | "unavailable"; count: number; unread?: number }>;
   features: GeoJSON.Feature<GeoJSON.Geometry, FeatureProps>[];
 };
 export type Health = { source: string; ai: boolean; boards: boolean }; // `boards`: this server has the database they need

@@ -85,6 +85,18 @@ def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
         assert any("Missing records do not mean" in n for n in advice.notices(s))
 
 
+def test_an_unreadable_evacuation_record_is_unknown_near_it_and_everywhere_when_it_has_no_place(drill) -> None:
+    for name, level in (("peachland", Level.UNKNOWN), ("west kelowna", Level.ALERT), ("tofino", Level.NOTHING_FOUND)):
+        s = assess(load("drill-evac-unreadable"), KNOWN[name])
+        assert s.level is level and "1 evacuation record(s) could not be read and are not shown." in advice.notices(s)
+        if level is Level.UNKNOWN:
+            assert advice.brief(s)["status"] == "Order or alert unknown" and advice.brief(s)["act"] == "Check EmergencyInfoBC."
+    view = replace(drill.layers[Layer.EVACUATIONS], unread=(None,))
+    lost = replace(drill, layers={**drill.layers, Layer.EVACUATIONS: view})
+    assert {assess(lost, KNOWN[n]).level for n in ("kelowna", "kamloops", "tofino")} == {Level.UNKNOWN}
+    assert assess(lost, KNOWN["peachland"]).level is Level.ORDER
+
+
 def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None:
     place = KNOWN["peachland"]
     assert advice.brief(assess(drill, place)) == {
@@ -108,7 +120,7 @@ def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:
 
 
 def test_every_level_and_need_has_wording() -> None:
-    for name in ("drill", "drill-later", "drill-evac-down", "drill-quiet"):
+    for name in ("drill", "drill-later", "drill-evac-down", "drill-evac-unreadable", "drill-quiet"):
         for place in KNOWN.values():
             s = assess(load(name) if place.label == "Kelowna" else SNAP[name], place)
             assert advice.headline(s) and advice.plan(s, advice.NEEDS)
@@ -116,7 +128,7 @@ def test_every_level_and_need_has_wording() -> None:
             assert text.startswith("DRILL, NOT REAL:") and "emergencyinfobc" in text
 
 
-SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-quiet")}
+SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-evac-unreadable", "drill-quiet")}
 
 
 def test_no_vehicle_plan_never_mentions_your_vehicle(drill) -> None:

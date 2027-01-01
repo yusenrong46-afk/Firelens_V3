@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import advice
-from .domain import Record
+from .domain import Layer, Record, Snapshot
 from .situation import Near, Situation
 
 SLOT = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
@@ -28,6 +28,12 @@ _COUNT = re.compile(
 )
 _FROM = re.compile(r"\S+ km from (.+?)(?: \(from its mapped edge\))?")  # how add_near writes a distance
 _NEGATED = re.compile(r"\b(cannot|can't|can not|not|never|unable|whether|if)\b[^.!?]*$", re.I)
+
+
+def unread(snapshot: Snapshot, *layers: Layer) -> dict[str, Any]:
+    """Told to the model only when there are some: totals and lists leave these records out."""
+    found = {layer.value: n for layer in layers if (n := snapshot.layers[layer].skipped)}
+    return {"records_that_could_not_be_read": found} if found else {}
 
 
 @dataclass
@@ -83,6 +89,7 @@ class Ledger:
             "fires_total": len(s.fires),
             "evacuations_total": len(s.evacuations),
             "layers_unavailable": [layer.value for layer in s.snapshot.missing()],
+            **unread(s.snapshot, *Layer),
         }
 
     def problems(self, text: str, user_text: str) -> list[str]:

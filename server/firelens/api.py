@@ -94,7 +94,7 @@ def map_json(s: Snapshot) -> dict[str, Any]:
         "source": s.source,
         "taken_at": s.taken_at.isoformat(),
         "taken_at_text": advice.when(s.taken_at),
-        "layers": {k.value: {"state": v.state.value, "count": len(v.records)} for k, v in s.layers.items()},
+        "layers": {k.value: {"state": v.state.value, "count": len(v.records), "unread": v.skipped} for k, v in s.layers.items()},
         "features": [feature(r) for layer in Layer for r in s.records(layer)],
     }
 

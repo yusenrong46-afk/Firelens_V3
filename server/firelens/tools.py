@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from . import advice, tracing
 from .domain import Layer, Place, Snapshot
 from .guidance import Library, Passage, parse
-from .ledger import Ledger
+from .ledger import Ledger, unread
 from .places import PlaceNotFound, Places
 from .situation import RADIUS_KM, URGENT, Level, Situation, assess
 
@@ -124,7 +124,7 @@ async def _fires(a: FindFires, c: Context) -> dict[str, Any]:
     rows = [r for r in c.snapshot.records(Layer.FIRES) if a.status in ("any", r.status)]
     rows.sort(key=lambda r: (a.sort == "fires_of_note" and not r.fire_of_note, -(r.size_ha or 0)))
     c.ledger.facts["count.fires@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "fires": [c.ledger.add_record(r) for r in rows[: a.limit]]}
+    return {"at": "bc", "total": len(rows), "fires": [c.ledger.add_record(r) for r in rows[: a.limit]], **unread(c.snapshot, Layer.FIRES)}
 
 
 async def _evacuations(a: FindEvacuations, c: Context) -> dict[str, Any]:
@@ -132,7 +132,7 @@ async def _evacuations(a: FindEvacuations, c: Context) -> dict[str, Any]:
         return {"error": "Evacuation records are unavailable right now. Say so; do not say there are none."}
     rows = [r for r in c.snapshot.records(Layer.EVACUATIONS) if a.status in ("any", r.status)]
     c.ledger.facts["count.evacuations@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]]}
+    return {"at": "bc", "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]], **unread(c.snapshot, Layer.EVACUATIONS)}
 
 
 async def _show(a: ShowOnMap, c: Context) -> dict[str, Any]:

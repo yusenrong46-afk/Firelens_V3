@@ -109,6 +109,12 @@ def evac_down() -> dict[str, Any]:
     return d
 
 
+def evac_unreadable() -> dict[str, Any]:
+    d = copy.deepcopy(DRILL)
+    d["layers"]["evacuations"][0]["properties"]["ORDER_ALERT_STATUS"] = None  # the order over Peachland
+    return d
+
+
 def quiet() -> dict[str, Any]:
     d = copy.deepcopy(DRILL)
     d["layers"] = {"fires": [], "perimeters": [], "evacuations": []}
@@ -116,5 +122,7 @@ def quiet() -> dict[str, Any]:
 
 
 if __name__ == "__main__":
-    for name, data in {"drill": DRILL, "drill-later": later(), "drill-evac-down": evac_down(), "drill-quiet": quiet()}.items():
+    drills = {"drill": DRILL, "drill-later": later(), "drill-evac-down": evac_down(),
+              "drill-evac-unreadable": evac_unreadable(), "drill-quiet": quiet()}
+    for name, data in drills.items():
         (OUT / f"{name}.json").write_text(json.dumps(data, indent=1) + "\n")

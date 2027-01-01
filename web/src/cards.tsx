@@ -19,13 +19,16 @@ const covering = (s: Situation) =>
   inside(s) ? s.evacuations.find((e) => e.km === 0 && e.status === (s.level === "inside_order" ? "Order" : "Alert")) : undefined;
 
 const LAYER = { fires: "Wildfire", perimeters: "Fire perimeter", evacuations: "Evacuation" };
-const whole = (data: MapData | null) => !!data && Object.values(data.layers).every((l) => l.state === "ok");
+const whole = (data: MapData | null) => !!data && Object.values(data.layers).every((l) => l.state === "ok" && !l.unread);
 
 /** Missing is not none: what could not be loaded or refreshed. */
 export function Gaps({ data }: { data: MapData }) {
   const lines = (Object.keys(LAYER) as (keyof typeof LAYER)[]).flatMap((k) =>
     data.layers[k].state === "unavailable" ? [`${LAYER[k]} records are unavailable. Missing records do not mean there are none.`]
-    : data.layers[k].state === "stale" ? [`${LAYER[k]} records could not be refreshed. Showing an older copy.`] : []);
+    : [
+      ...(data.layers[k].state === "stale" ? [`${LAYER[k]} records could not be refreshed. Showing an older copy.`] : []),
+      ...(data.layers[k].unread ? [`${data.layers[k].unread} ${LAYER[k].toLowerCase()} record(s) could not be read and are not shown.`] : []),
+    ]);
   return lines.length > 0 && <p className="gap" role="alert">{lines.join(" ")}</p>;
 }
 
