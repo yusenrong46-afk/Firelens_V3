@@ -67,14 +67,15 @@ class Router:
         return True
 
     async def front(self, messages: list[Message], tools: list[dict[str, Any]], timeout: float) -> Reply:
-        return await self._call("front", "reads first", messages, tools, timeout)
+        return await self.call("front", "reads first", messages, tools, timeout)
 
     async def complete(self, messages: list[Message], tools: list[dict[str, Any]], timeout: float) -> Reply:
-        return await self._call(self.tier, self.why, messages, tools, timeout)
+        return await self.call(self.tier, self.why, messages, tools, timeout)
 
-    async def _call(
+    async def call(
         self, name: str, why: str, messages: list[Message], tools: list[dict[str, Any]], timeout: float
     ) -> Reply:
+        """One call to the tier named. What a turn needs goes through `front` and `complete`."""
         tier = self.settings.tiers[name]
         hop = Hop(tier.name, tier.model, why)
         self.hops.append(hop)

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import logging
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import psycopg
@@ -19,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from shapely.geometry import mapping
 
-from . import advice
+from . import advice, suggest
 from .agent import run_turn
 from .boards import Boards
 from .boards_api import boards_router
@@ -42,7 +43,7 @@ from .llm import DailyBudget, Metered, Model, OpenRouter
 from .places import PlaceNotFound, Places
 from .serving import Headers, TurnStream, client_address, packed, unpacked
 from .settings import Settings
-from .situation import Situation, assess
+from .situation import EVAC_NEARBY_KM, RADIUS_KM, Situation, assess
 from .tools import PIN, situation_json
 
 log = logging.getLogger(__name__)
@@ -75,6 +76,15 @@ class Ask(Body):
     question: str = Field(min_length=1, max_length=1000)
     pin: Point | None = None
     saved: list[Point] = Field(default=[], max_length=10)
+
+
+class Suggest(Body):
+    """The place a turn was about, then the others looked at in the conversation: one may be under an order."""
+
+    points: list[Point] = Field(min_length=1, max_length=10)
+    radius_km: float = Field(RADIUS_KM, ge=EVAC_NEARBY_KM, le=200)  # how far the first was checked
+    question: str = Field("", max_length=1000)
+    have: list[Literal["plan", "message", "save"]] = Field([], max_length=3)  # done already for the first
 
 
 def map_json(s: Snapshot) -> dict[str, Any]:
@@ -120,6 +130,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
     limits: dict[str, tuple[int, int, Any]] = {  # most, seconds, what to say
         "ask": (settings.asks_per_minute, 60, "Too many questions in a minute. The map still works."),
         "create": (NEW_BOARDS_PER_HOUR, 3600, {"message": "Too many new boards. Try again in an hour."}),
+        "suggest": (settings.asks_per_minute, 60, "Too many suggestions in a minute."),
         "build": (BUILDS_PER_HOUR, 3600, {"message": "Too many builds. Try again in an hour."}),
     }
 
@@ -171,7 +182,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
             "source": settings.source,
             "ai": model is not None and await budget.open(),
             "boards": bool(settings.database_url),
-            "policy": settings.policy,
+            "policy": settings.policy, "suggest": settings.suggest,
             "models": {k: t.model for k, t in settings.tiers.items()},
         }
 
@@ -189,6 +200,32 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         return {
             "place": s.place.label, "level": s.level.value,
             "steps": advice.plan_json(s, where.needs), "message": advice.message(s),
+        }
+
+    @app.post("/api/suggestions")
+    async def suggestions(body: Suggest, request: Request) -> dict[str, Any]:
+        """Asked for once the answer is on screen, so that it never waits for these."""
+        snapshot = await store.get()
+
+        def assessed() -> list[Situation]:
+            first, *others = (Place(**p.model_dump()) for p in body.points)
+            return [assess(snapshot, first, body.radius_km), *(assess(snapshot, p) for p in others)]
+
+        async def paid() -> Model | None:
+            """The model, if it may be paid for now. Past the rate limit code's order still shows."""
+            try:
+                shared = await admit(request, "suggest")
+            except HTTPException:
+                return None
+            return model if shared and await budget.open(suggest.SHARE) else None
+
+        picked = await suggest.pick(
+            settings.suggest, await asyncio.to_thread(assessed), body.question, body.have,
+            paid if model else None, settings,
+        )
+        return {
+            "level": picked.situation.level.value,
+            "suggestions": [{**advice.suggestion_json(x), "chosen_by": by} for x, by in picked.shown],
         }
 
     @app.post("/api/ask")

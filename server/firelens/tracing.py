@@ -31,6 +31,7 @@ _PRIVATE = re.compile("|".join([
     r"\b\d{1,5}[a-z]?(?:[ -][\w'.]+){0,4}?[ -](?:st|street|ave|avenue|rd|road|dr|drive|blvd|way|lane|cres|"
     r"crescent|court|place|hwy|highway)\b",
     r"-?\d{2,3}\.\d{3,}",  # coordinates
+    r"/b/[\w-]+(?:#\S*)?", r"(?<![\w-])[\w-]{43}(?![\w-])",  # a board's link, and the token it holds
 ]), re.IGNORECASE)
 
 
@@ -44,6 +45,11 @@ def _mask(value: Any, secrets: tuple[str, ...]) -> Any:
     if isinstance(value, list):
         return [_mask(v, secrets) for v in value]
     return value
+
+
+def hide(value: Any) -> Any:
+    """The same patterns, for words on their way to a model that does not need them."""
+    return _mask(value, ())
 
 
 @functools.lru_cache(maxsize=4)  # a client keeps a sending thread: one is enough

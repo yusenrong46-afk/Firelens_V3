@@ -6,6 +6,9 @@ import os
 from dataclasses import dataclass, field
 
 
+SELECTORS = ("fixed", "flash", "team")  # the arms of suggest.py
+
+
 @dataclass(frozen=True)
 class Tier:
     name: str
@@ -36,6 +39,9 @@ class Settings:
     ai_enabled: bool = field(default_factory=lambda: os.environ.get("FIRELENS_AI", "off") == "on")
     api_key: str = field(default_factory=lambda: os.environ.get("OPENROUTER_API_KEY", ""), repr=False)
     policy: str = field(default_factory=lambda: os.environ.get("FIRELENS_POLICY", "routed"))
+    # Who picks the suggestions after an answer: fixed (code's order), flash (one call to main), or
+    # team (three to front, then main decides). Only fixed is free.
+    suggest: str = field(default_factory=lambda: os.environ.get("FIRELENS_SUGGEST", "fixed"))
     database_url: str = field(default_factory=lambda: os.environ.get("DATABASE_URL", ""), repr=False)
     hosted: bool = field(default_factory=lambda: bool(os.environ.get("VERCEL")))  # many servers, not one
     # Vercel's scheduler sends it with the daily cleanup. Without it there is no such route.
@@ -55,6 +61,8 @@ class Settings:
     call_seconds: float = 25.0
     max_output_tokens: int = 2000
 
+    suggest_seconds: float = 8.0  # then code's order is shown
+
     # Building a board (builder.py): the first two are per draft, the last per step of one
     build_usd: float = 0.25
     max_build_calls: int = 4
@@ -71,3 +79,5 @@ class Settings:
     def __post_init__(self) -> None:
         if self.policy != "routed" and self.policy not in self.tiers:
             raise ValueError(f"FIRELENS_POLICY must be routed, {', '.join(self.tiers)}: not {self.policy!r}")
+        if self.suggest not in SELECTORS:
+            raise ValueError(f"FIRELENS_SUGGEST must be {', '.join(SELECTORS)}: not {self.suggest!r}")

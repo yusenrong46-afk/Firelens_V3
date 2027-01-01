@@ -8,7 +8,7 @@ link to the official source for each topic.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo
@@ -42,18 +42,22 @@ def hectares(value: float | None) -> str:
     return f"{value:,.1f} ha" if value < 100 else f"{value:,.0f} ha"
 
 
+def _spot(s: Situation) -> str:
+    return s.place.label if s.place.exact else f"the centre of {s.place.label}"
+
+
 def covering(s: Situation) -> str:
     """Whose order or alert covers the place. Empty when none does."""
     if s.level not in (Level.ORDER, Level.ALERT):
         return ""
-    at = s.place.label if s.place.exact else f"the centre of {s.place.label}"
+    at = _spot(s)
     status = "Order" if s.level is Level.ORDER else "Alert"
     who = " and ".join(sorted({n.record.issuer or "the local authority" for n in s.inside if n.record.status == status}))
     return f"An evacuation {status.lower()} from {who} covers {at}."
 
 
 def headline(s: Situation) -> str:
-    at = s.place.label if s.place.exact else f"the centre of {s.place.label}"
+    at = _spot(s)
     if s.level is Level.ORDER:
         return f"{covering(s)} An order means leave now."
     if s.level is Level.ALERT:
@@ -188,3 +192,116 @@ def message(s: Situation) -> str:
     if s.snapshot.source != "live":
         lines.insert(0, "DRILL, NOT REAL:")
     return "\n".join(lines)
+
+
+Action = Literal["open", "call", "plan", "message", "save"]
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """A next step FireLens offers unasked. Its words are fixed here; a model may only choose among ids."""
+
+    id: str
+    text: str
+    action: Action  # what a tap does. Nothing is built, sent or saved without one
+    label: str  # the words on its button
+    levels: frozenset[Level] = frozenset()  # where it may be offered
+    gaps: frozenset[Layer] = frozenset()  # or offered when one of these could not be read in full
+    needs: tuple[Need, ...] = ()  # ticked in the checklist it opens
+    link: str = ""  # an official page. Empty: the page of the record behind it
+    why: str = ""  # the record behind it, filled in for one place
+    ref: str | None = None
+
+    @property
+    def first(self) -> bool:
+        """An order, and records that could not be read, come before anything that is chosen."""
+        return bool(self.gaps) or Level.ORDER in self.levels
+
+
+_NOT_ORDER = frozenset(Level) - {Level.ORDER}
+_NEARBY = frozenset({Level.EVAC_NEARBY, Level.FIRE_NEARBY})
+
+# In the fixed order: what matters most comes first.
+SUGGESTIONS = (
+    Suggestion("leave", "Leave now, using the route your local authority gives.", "open", "Official notice",
+               frozenset({Level.ORDER})),
+    Suggestion("help", "If you cannot leave without help, call 911 now and say so.", "call", "Call 911",
+               frozenset({Level.ORDER})),
+    Suggestion("check-orders", "Check EmergencyInfoBC for orders and alerts now.", "open", "EmergencyInfoBC",
+               gaps=frozenset({Layer.EVACUATIONS}), link=EMERGENCY_INFO),
+    Suggestion("check-fires", "Check the BC Wildfire Service map for fires now.", "open", "Official fire map",
+               gaps=frozenset({Layer.FIRES, Layer.PERIMETERS}), link=WILDFIRE_MAP),
+    Suggestion("ready", "Get ready to leave at short notice. You do not have to wait for an order.", "plan", "Build checklist",
+               frozenset({Level.ALERT})),
+    Suggestion("watch", "Check for an order often, and keep your phone on overnight.", "open", "EmergencyInfoBC",
+               frozenset({Level.ALERT}), link=EMERGENCY_INFO),
+    Suggestion("area", "Evacuation areas can change quickly. Check for a new order or alert often.", "open", "EmergencyInfoBC",
+               frozenset({Level.EVAC_NEARBY}), link=EMERGENCY_INFO),
+    Suggestion("pack", "Pack a grab-and-go bag now: ID, medication, clothes, water, chargers, key documents.", "plan", "Build checklist",
+               _NOT_ORDER - {Level.ALERT}),
+    Suggestion("save", "Save this place to see what changed when you next open FireLens. It does not send alerts.", "save", "Save",
+               _NEARBY | {Level.NOTHING_FOUND}),
+    Suggestion("tell", "Tell family or neighbours what official records show.", "message", "Draft message",
+               _NEARBY | {Level.ALERT}),
+    Suggestion("ride", "If anyone with you needs help to leave, or has no ride, arrange it now.", "plan", "Build checklist",
+               _NOT_ORDER, needs=("mobility", "no_vehicle")),
+    Suggestion("animals", "If you have pets or livestock, line up carriers, transport and a place that takes them now.", "plan", "Build checklist",
+               _NOT_ORDER, needs=("pets", "livestock")),
+)
+
+
+def suggestions(s: Situation, have: Iterable[str] = ()) -> list[Suggestion]:
+    """Every suggestion that fits this place and person, in the fixed order. `have`: actions already done for it."""
+    have = set(have)
+    out = []
+    for x in SUGGESTIONS:
+        fits = s.level in x.levels or (s.level is not Level.ORDER and not x.gaps.isdisjoint(s.gaps))
+        # A message passes on what was found, and a saved place is compared with it: both need every record.
+        partial = x.action in ("message", "save") and s.gaps
+        if fits and not partial and x.action not in have:
+            out.append(_grounded(x, s))
+    return out
+
+
+def _grounded(x: Suggestion, s: Situation) -> Suggestion:
+    """With the record behind it. Where records are missing, that is said instead of what was not found."""
+    near = None
+    if x.gaps:
+        why = _missing(s, x.gaps)
+    elif s.level in (Level.ORDER, Level.ALERT):
+        status = "Order" if s.level is Level.ORDER else "Alert"
+        near = next(n for n in s.inside if n.record.status == status)
+        why = covering(s)
+    elif s.level is Level.EVAC_NEARBY or (s.level is Level.FIRE_NEARBY and not s.fires):
+        near = s.evacuations[0]
+        who = near.record.issuer or "the local authority"
+        why = f"An evacuation {near.record.status.lower()} from {who} is {km(near.km)} from {_spot(s)}."
+    elif s.level is Level.FIRE_NEARBY:
+        near = s.fires[0]
+        edge = ", from its mapped edge" if near.from_perimeter else ""
+        why = f"{near.record.name} ({near.record.status}) is {km(near.km)} from {_spot(s)}{edge}."
+    else:
+        loaded = min((v.retrieved_at for v in s.snapshot.layers.values() if v.retrieved_at), default=None)
+        why = _missing(s, Layer) or f"Based on official wildfire records for {_spot(s)}, loaded {when(loaded)}."
+    record = near.record if near else None
+    return replace(x, why=why, ref=record and record.ref, link=x.link or (record.url if record else PREPARED))
+
+
+def _missing(s: Situation, layers: Iterable[Layer]) -> str:
+    """What could not be read, and what may therefore be missing. Empty when nothing was."""
+    about = {
+        Layer.EVACUATIONS: ("evacuation", f"so an order or alert for {_spot(s)} could be missing"),
+        Layer.FIRES: ("wildfire", f"so a fire near {_spot(s)} could be missing"),
+        Layer.PERIMETERS: ("fire perimeter", "so a fire could be closer than shown"),
+    }
+    layers = set(layers)
+    for layer, (name, so) in about.items():  # the most serious one
+        if layer in layers and layer in s.gaps:
+            if s.gaps[layer] == "unavailable":
+                return f"{name.capitalize()} records could not be loaded, {so}."
+            return f"Some {name} records could not be read, {so}."
+    return ""
+
+
+def suggestion_json(x: Suggestion) -> dict[str, Any]:
+    return {k: getattr(x, k) for k in ("id", "text", "why", "ref", "action", "label", "link")} | {"needs": list(x.needs)}
