@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type Ref } from "react";
 import { getPlan, type Answer, type Hop, type MapData, type Near, type Place, type Situation, type Step, type Ui } from "./api";
 import { Icon } from "./icons";
-import type { Saved } from "./saved";
+import type { News, Saved } from "./saved";
 import { EMERGENCY_INFO, Plate, SIGN } from "./ui";
 
 export type Work = { tool: string; place: string; done: boolean };
@@ -68,7 +68,7 @@ export function Counts({ data, error, onShow }: { data: MapData | null; error: s
 }
 
 export function SavedPlaces({ saved, news, title, onOpen, onRemove }: {
-  saved: Saved[]; news: Record<string, { now: Situation; what: string[] }>; title?: boolean;
+  saved: Saved[]; news: News; title?: boolean;
   onOpen: (place: Place, now?: Situation) => void; onRemove: (label: string) => void;
 }) {
   if (!saved.length) return null;
@@ -77,14 +77,17 @@ export function SavedPlaces({ saved, news, title, onOpen, onRemove }: {
       {title && <h3>Saved places</h3>}
       <ul className="card rows" aria-label="Saved places">
         {saved.map(({ seen: { place, as_of } }) => {
-          const item = news[place.label];
+          const item = news[place.label], checked = item === "failed" ? undefined : item;
+          const since = new Date(as_of).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
           return (
             <li key={place.label}>
-              <button className="open" onClick={() => onOpen(place, item?.now)}>
+              <button className="open" onClick={() => onOpen(place, checked?.now)}>
                 <Icon name="bookmark" />
                 <strong>{place.label}</strong>
-                {item?.what.length ? <span className="changed">{item.what[0]}{item.what.length > 1 && `, and ${item.what.length - 1} more`}</span>
-                  : <span className="soft">No change since {new Date(as_of).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
+                {item === "failed" ? <span className="changed">Could not be checked</span>
+                  : !checked ? <span className="soft">Checking</span>
+                  : checked.what.length ? <span className="changed">{checked.what[0]}{checked.what.length > 1 && `, and ${checked.what.length - 1} more`}</span>
+                  : <span className="soft">No change since {since}</span>}
               </button>
               <button className="remove" aria-label={`Remove ${place.label}`} onClick={(e) => {
                 const row = e.currentTarget.parentElement!;
