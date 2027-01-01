@@ -133,6 +133,17 @@ export function Official({ s, data, slim }: { s: Situation; data: MapData | null
   );
 }
 
+/** Places asked about earlier that are not checked now. It is not a status, so it never looks like one being fine. */
+function Unchecked({ status, act, text }: Extract<Ui, { type: "unchecked" }>) {
+  return (
+    <Plate level="unknown" word={status} label={status}>
+      <h2 className="act">{act}</h2>
+      <p>{text}</p>
+      <div className="end"><a href={EMERGENCY_INFO} {...OUT}>EmergencyInfoBC<Icon name="out" size={19} weight={2} /></a></div>
+    </Plate>
+  );
+}
+
 const STAGE: Record<string, string> = { "Out of Control": "out", "Being Held": "held" };
 
 export function Records({ s, title }: { s: Situation; title: boolean }) {
@@ -184,8 +195,8 @@ const TOOLS: Record<string, [string, string]> = {
   search_guidance: ["Looking up the guidance", "Looked up the guidance"],
 };
 
-function Progress({ turn: { question, work, places }, data }: { turn: Turn; data: MapData | null }) {
-  const checked = whole(data) && places.every((s) => s.level !== "unknown")
+function Progress({ turn: { question, work, places, ui }, data }: { turn: Turn; data: MapData | null }) {
+  const checked = whole(data) && places.every((s) => s.level !== "unknown") && !ui.some((u) => u.type === "unchecked")
     ? "Checked wildfire orders, alerts and fires" : "Looked at the records that loaded";
   const lines: [string, boolean][] = [
     ...places.map((s): [string, boolean] => [`Found ${s.place.label}`, true]),
@@ -417,6 +428,7 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
     <article ref={ref} tabIndex={-1} className="turn">
       {t.question && <p className="question">{t.question}</p>}
       {t.places.map((s) => <Official key={s.place.label} s={s} data={data} slim={told(s)} />)}
+      {t.ui.map((u, k) => u.type === "unchecked" && <Unchecked key={k} {...u} />)}
       {working && <Progress turn={t} data={data} />}
       {working && inside(first) && (
         <p className="wait">The {first!.level === "inside_order" ? "order" : "alert"} above comes straight from official records. You do not need to wait for the rest.</p>

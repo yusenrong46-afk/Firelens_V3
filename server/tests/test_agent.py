@@ -8,7 +8,7 @@ from dataclasses import replace
 import httpx
 import pytest
 from conftest import Script, call, hand_off, load, say, turn, use
-from firelens import tools
+from firelens import advice, tools
 from firelens.agent import BUILD, DECLINED, FRONT_PROMPT, PROMPT, Session, run_turn
 from firelens.domain import Layer, Place
 from firelens.guidance import Library
@@ -608,30 +608,109 @@ def test_the_most_serious_change_leads_and_an_ended_order_is_not_announced(drill
     assert not shown(events) and answer["lead"] is None
 
 
-def test_an_address_is_located_again_when_the_records_are_newer(drill) -> None:
-    home, down = "1 Drill Rd, West Kelowna, BC", False
+class Geocoder:
+    """One address, in West Kelowna. `fails` is how the lookup service answers instead."""
 
-    def geocoder(request: httpx.Request) -> httpx.Response:
-        if down:
-            return httpx.Response(503)
-        where = {"properties": {"fullAddress": home, "score": 99, "matchPrecision": "CIVIC_NUMBER"}, "geometry": {"coordinates": [-119.60, 49.86]}}
-        return httpx.Response(200, json={"features": [where]})
+    home = "1 Drill Rd, West Kelowna, BC"
 
-    def ask(model: Script, name: str, session: Session) -> list[dict]:
-        records = load(name)
+    def __init__(self) -> None:
+        self.fails: httpx.Response | Exception | None = None
 
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if isinstance(self.fails, Exception):
+            raise self.fails
+        where = {"properties": {"fullAddress": self.home, "score": 99, "matchPrecision": "CIVIC_NUMBER"}, "geometry": {"coordinates": [-119.60, 49.86]}}
+        return self.fails or httpx.Response(200, json={"features": [where]})
+
+    def ask(self, model: Script | None, snapshot, session: Session) -> tuple[dict, list[dict]]:
         async def go() -> list[dict]:
-            async with httpx.AsyncClient(transport=httpx.MockTransport(geocoder)) as client:
-                return [e async for e in run_turn("How big?", session, records, Places(client), {}, model, Settings())]
+            async with httpx.AsyncClient(transport=httpx.MockTransport(self)) as client:
+                return [e async for e in run_turn("How big?", session, snapshot, Places(client), {}, model, Settings())]
 
-        return asyncio.run(go())
+        events = asyncio.run(go())
+        return events[-1], events
 
-    session = Session()
-    ask(Script(use(call("check_place", place=home)), say(SIZE)), "drill", session)
-    assert told(ask(Script(say(SIZE)), "drill-later", session)) == [(home, "inside_order")]
+    def known(self, drill) -> Session:
+        session = Session()
+        self.ask(Script(use(call("check_place", place=self.home)), say(SIZE)), drill, session)
+        return session
+
+
+def unchecked(events: list[dict]) -> list[str]:
+    return [u["text"] for u in shown(events) if u["type"] == "unchecked"]
+
+
+def test_an_address_is_located_again_when_the_records_are_newer(drill) -> None:
+    lookup = Geocoder()
+    session = lookup.known(drill)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session)
+    assert told(events) == [(lookup.home, "inside_order")] and not unchecked(events)
     assert "49.86" not in json.dumps(session.dump())
-    down = True
-    assert not told(ask(Script(say("Which address?")), "drill", session)) and not session.known  # not checked, so forgotten
+
+
+@pytest.mark.parametrize("fails", [httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(200, json={"features": []})], ids=["down", "slow", "gone"])
+def test_an_address_that_cannot_be_located_again_is_said_and_not_forgotten(drill, fails) -> None:
+    lookup, later = Geocoder(), load("drill-later")
+    session, lookup.fails = lookup.known(drill), fails
+    model = Script(say(SIZE))
+    answer, events = lookup.ask(model, later, session)
+    line = advice.unchecked([lookup.home])
+    assert events[0] == {"type": "ui", "ui": {"type": "unchecked", **line}}  # before any model runs
+    assert lookup.home in line["text"] and "cannot check" in line["text"] and "EmergencyInfoBC" in line["act"]
+    assert answer["lead"] == f"{line['text']} {line['act']}" and answer["situation"] is None and answer["text"] == "It is 6,120 ha."
+    context = json.loads(model.seen[-1][1][-1]["content"].split("<context>")[1].removesuffix("</context>"))
+    assert [(r["place"], r["level"]) for r in context["looked_up_earlier"]] == [(lookup.home, "unchecked")]  # the model is told too
+    again, events = lookup.ask(Script(say(SIZE)), later, session)
+    assert again["lead"] is None and not shown(events)  # said once
+    lookup.fails = None  # the records are the same ones, and the order in them is still news
+    _, events = lookup.ask(Script(say(SIZE)), later, Session.load(json.loads(json.dumps(session.dump()))))
+    assert told(events) == [(lookup.home, "inside_order")]
+
+
+def test_a_slow_lookup_does_not_hold_up_the_turn(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.LOCATE_SECONDS", 0.01)
+    lookup = Geocoder()
+    session = lookup.known(drill)
+
+    async def never(*_) -> Place:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    monkeypatch.setattr(Places, "resolve", never)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session)
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]]
+
+
+def test_an_order_elsewhere_is_said_beside_what_could_not_be_checked(drill) -> None:
+    lookup = Geocoder()
+    session = lookup.known(drill)
+    lookup.ask(Script(use(call("check_place", place="West Kelowna")), say(SIZE)), drill, session)
+    lookup.fails = httpx.Response(503)
+    answer, events = lookup.ask(None, load("drill-later"), session)
+    assert told(events) == [("West Kelowna", "inside_order")] and len(unchecked(events)) == 1
+    assert "leave now" in answer["lead"]
+
+
+def test_a_place_that_is_no_longer_checked_is_said_once(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 2)
+    session, towns = Session(), ("Kelowna", "Vernon", "Kamloops", "Penticton")
+    for town in towns:
+        turn(town, Script(use(call("check_place", place=town)), say(f"{{{{count.fires@{town.lower()}}}}}.")), drill, session)
+    # Kelowna went when Penticton was asked about, and Vernon goes now
+    answer, events = turn("How big?", Script(say("{{fire:D00001.size}}.")), load("drill-later"), session)
+    line = advice.no_longer_checked(["Vernon"])
+    assert unchecked(events) == [line["text"]] and "no longer checks Vernon" in line["text"]
+    assert answer["lead"] == f"{line['text']} {line['act']}" and [r["place"] for r in session.known.values()] == ["Kamloops", "Penticton"]
+    answer, events = turn("And now?", Script(say("{{fire:D00001.size}}.")), load("drill-later"), session)
+    assert not shown(events) and answer["lead"] is None
+
+
+def test_a_place_checked_at_two_distances_is_still_checked_when_one_goes(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 1)
+    session = Session()
+    both = use(KELOWNA, call("check_place", place="Kelowna", radius_km=150))
+    turn("Kelowna?", Script(both, say(GOOD)), drill, session)
+    assert not shown(turn("How big?", Script(say(SIZE)), drill, session)[1])
 
 
 def test_a_change_elsewhere_does_not_answer_for_the_place_asked_about(drill) -> None:

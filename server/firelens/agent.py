@@ -86,6 +86,8 @@ SPECS = [*tools.SPECS, tools.spec("respond", tools.Respond)]
 
 RECENT = 3  # earlier places the models are told about
 KEPT = 20  # earlier places checked again when the records are newer, so that a change at any of them is seen
+LOCATE_SECONDS = 4.0  # to find an earlier address again, before the person is told that it cannot be checked
+UNCHECKED = "unchecked"  # instead of a level, for an earlier place that could not be located. It is tried again each turn
 
 
 @dataclass
@@ -100,8 +102,9 @@ class Session:
 
     async def refresh(self, c: tools.Context) -> None:
         """What earlier turns looked up is checked again where the records are newer, or the place is a pin or a saved
-        place, which the person can move. What cannot be checked again is forgotten, so it has to be looked up.
-        Places newly in an order or alert, or unknown, go to `c.changed`: the person is told, not only the model."""
+        place, which the person can move. What was read at a place that cannot be checked is forgotten.
+        Places newly in an order or alert, or unknown, go to `c.changed`, and places not checked to `c.unchecked`:
+        the person is told, not only the model."""
         newer = self.ledger.outdated(c.snapshot)
         named = {p.label.lower(): p for p in c.named.values()}
 
@@ -109,14 +112,16 @@ class Session:
             """Where it is now. Sessions hold no coordinates, so an address is looked up again."""
             if label.lower() in named or label == tools.PIN:
                 return named.get(label.lower())
-            with contextlib.suppress(PlaceNotFound):
-                found = await c.places.resolve(label)
+            with contextlib.suppress(PlaceNotFound, TimeoutError):
+                async with asyncio.timeout(LOCATE_SECONDS):
+                    found = await c.places.resolve(label)
                 return found if found.label == label else None
             return None
 
         rows = dict(list(self.known.items())[-KEPT:])
-        labels = {row["place"] for row in rows.values()}
-        again = [x for x in labels if newer or x.lower() in named or x == tools.PIN]
+        earlier = list(dict.fromkeys(row["place"] for row in self.known.values()))
+        levels = {row["place"]: row["level"] for row in rows.values()}
+        again = [x for x in levels if newer or x.lower() in named or x == tools.PIN or levels[x] == UNCHECKED]
         where = dict(zip(again, await asyncio.gather(*map(locate, again)), strict=True))
         if newer:  # only now: a turn abandoned while an address is looked up must leave the session as it was
             self.ledger.reread(c.snapshot)
@@ -124,6 +129,7 @@ class Session:
             if row["place"] in where or at not in rows:
                 self.ledger.forget(at, Place(row["place"], 0, 0, False).key)
         changed: dict[str, Situation] = {}
+        lost: dict[str, None] = {}
         self.known = {}
         for at, row in rows.items():
             label = row["place"]
@@ -134,7 +140,13 @@ class Session:
                 self.known[at] = self.ledger.add_situation(s)
                 if s.level in URGENT and s.level != row["level"]:
                     changed[label] = s  # once, though it was checked at several distances
+            elif label != tools.PIN:  # a pin that is gone was taken away by the person
+                self.known[at] = {"at": at, "place": label, "level": UNCHECKED, "radius_km": row["radius_km"]}
+                if row["level"] != UNCHECKED:
+                    lost[label] = None
         c.changed = list(changed.values())
+        dropped = [x for x in earlier if x not in levels and (x != tools.PIN or x in named)]
+        c.unchecked = [words(x) for words, x in ((advice.unchecked, list(lost)), (advice.no_longer_checked, dropped)) if x]
 
     def dump(self) -> dict[str, Any]:
         """Everything worth keeping between turns, as plain JSON."""
@@ -283,7 +295,7 @@ async def _tools(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["mo
             turn.session.known.pop(r["at"], None)  # so that the latest is last
             turn.session.known[r["at"]] = r
     for s in turn.context.looked:  # a place a message was drafted about, or that was offered to be saved, is known too
-        if s.at not in turn.session.known:
+        if turn.session.known.get(s.at, {"level": UNCHECKED})["level"] == UNCHECKED:
             turn.session.known[s.at] = turn.session.ledger.add_situation(s)
     for event in turn.context.ui:
         write({"type": "ui", "ui": event})
@@ -355,11 +367,12 @@ async def _publish(state: State, *, runtime: Runtime[Turn]) -> None:
     text, follow_ups, written_by = state["answer"]
     c, ledger = turn.context, turn.session.ledger
     text = _unlinked(text)
+    unchecked = " ".join(f"{x['text']} {x['act']}" for x in c.unchecked)
     filled = ledger.fill(text)
     turn.session.remember(turn.question, filled)
     get_stream_writer()({
         "type": "answer",
-        "lead": advice.headline(c.focus) if c.focus and c.focus.level in URGENT else None,
+        "lead": advice.headline(c.focus) if c.focus and c.focus.level in URGENT else unchecked or None,
         "text": filled,
         "cited": ledger.cited(text),
         "follow_ups": follow_ups,
@@ -456,6 +469,8 @@ async def run_turn(
     try:
         for s in turn.context.changed:  # each one, and before any model runs: no answer may hide a new order
             yield {"type": "ui", "ui": {"type": "situation", "situation": tools.situation_json(s)}}
+        for line in turn.context.unchecked:
+            yield {"type": "ui", "ui": {"type": "unchecked", **line}}
         async with contextlib.aclosing(cast(AsyncGenerator[Event, None], events)) as stream:
             while True:
                 with traced.active():

@@ -94,9 +94,9 @@ export function App() {
   useEffect(() => {
     if (data) for (const s of kept.current) if (s.source === data.source) recheck(s.seen.place);
   }, [data, recheck]);
-  // Keep the top of the newest turn in view: that is where an order or alert is stated.
-  const last = turns.at(-1);
-  useEffect(() => { latest.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); }, [last?.id, last?.places[0]?.headline]);
+  // Keep the top of the newest turn in view: that is where an order or alert is stated, and what could not be checked.
+  const last = turns.at(-1), unchecked = last?.ui.filter((u) => u.type === "unchecked").length;
+  useEffect(() => { latest.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); }, [last?.id, last?.places[0]?.headline, unchecked]);
   // What started a turn (an example, a follow-up) may have gone with it: the focus goes to the turn.
   useEffect(() => { if (document.activeElement === document.body) latest.current?.focus({ preventScroll: true }); }, [last?.id]);
 
