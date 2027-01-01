@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { takeEvents, type Situation } from "./api";
 import { App } from "./App";
-import { Gaps } from "./cards";
+import { Counts, Gaps } from "./cards";
 import { changes, loadSaved, report } from "./saved";
 
 const shown = vi.hoisted(() => ({ focus: null as { refs: string[] } | null }));
@@ -94,7 +94,7 @@ test("evacuation areas are compared one by one, orders first", () => {
   const alert = { ...evac, status: "Alert" }, far = { ...alert, ref: "evac:3", issuer: "Border District", km: 30 };
   expect(changes(base, beside)).toEqual(["New: evacuation order from Drill District, 8 km away"]);
   expect(changes({ ...beside, evacuations: [alert] }, { ...beside, evacuations: [far, evac] })).toEqual([
-    "Now an order: evacuation alert from Drill District, 8 km away", "New: evacuation alert from Border District, 30 km away"]);
+    "An evacuation alert became an order: Drill District, 8 km away", "New: evacuation alert from Border District, 30 km away"]);
   expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 2 }] })).toEqual(["Closer: evacuation order from Drill District, 2 km away, was 8 km"]);
   expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 7.8 }] })).toEqual([]);
   expect(changes(beside, { ...order, evacuations: [{ ...evac, km: 0 }] })).toEqual(["Now inside an evacuation order"]);
@@ -395,8 +395,13 @@ test("a place saved from a wider search is compared at the usual distance from t
 test("records that could not be read are said on the map page", () => {
   const layer = { state: "ok" as const, count: 1 };
   const data = { ...map, features: [], layers: { fires: layer, perimeters: layer, evacuations: { ...layer, unread: 2 } } };
-  const { rerender } = render(<Gaps data={data} />);
+  render(<Gaps data={data} />);
   expect(screen.getByRole("alert").textContent).toBe("2 evacuation record(s) could not be read and are not shown.");
-  rerender(<Gaps data={{ ...data, layers: { ...data.layers, evacuations: layer } }} />);
+  cleanup();
+  render(<Counts data={data} error="" onShow={() => {}} />); // one of the two may be an order, so there is no zero to show
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Unknown Evacuation orders" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "0 Fires, 0 out of control" })).toBeTruthy();
+  cleanup();
+  render(<Gaps data={{ ...data, layers: { ...data.layers, evacuations: layer } }} />);
   expect(screen.queryByRole("alert")).toBeNull();
 });

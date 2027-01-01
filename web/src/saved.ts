@@ -61,7 +61,7 @@ export function changes(before: Situation, now: Situation): string[] {
       const was = earlier("evacuations", e);
       if (isNew("evacuations", e)) return [`${fresh("evacuations")}: ${area(e)}, ${away(e.km)}`];
       if (!was) return [];
-      if (was.status !== e.status) return [`Now an ${e.status.toLowerCase()}: ${area(was)}, ${away(e.km)}`];
+      if (was.status !== e.status) return [`An evacuation ${was.status.toLowerCase()} became an ${e.status.toLowerCase()}: ${e.issuer ? `${e.issuer}, ` : ""}${away(e.km)}`];
       return closer(was, e) ? [`Closer: ${area(e)}, ${away(e.km)}, was ${was.km} km`] : [];
     });
   const fires = now.fires.flatMap((f) => {

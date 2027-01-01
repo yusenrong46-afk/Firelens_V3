@@ -48,14 +48,15 @@ export function Counts({ data, error, onShow }: { data: MapData | null; error: s
           const records = data?.features.filter(({ properties: p }) => p.layer === layer && (!status || p.status === status)) ?? [];
           const missing = data ? data.layers[layer].state === "unavailable" : !!error;
           const known = !!data && !missing;
+          const maybe = known && !records.length && !!data.layers[layer].unread; // none, or one that could not be read
           const burning = records.filter((r) => r.properties.status === "Out of Control").length;
           return (
             <button key={kind} className={`tile ${kind}`} disabled={!known || !records.length}
               onClick={() => onShow(records.map((r) => r.properties.ref))}>
               <span className="figure">
-                {missing ? <b className="none">Unavailable</b> : <><b>{known ? records.length : ""}</b><Icon name={sign} size={24} weight={1.9} /></>}
+                {missing || maybe ? <b className="none">{missing ? "Unavailable" : "Unknown"}</b> : <><b>{known ? records.length : ""}</b><Icon name={sign} size={24} weight={1.9} /></>}
               </span>{" "}
-              <span>{name(known ? records.length : 0)}{known && kind === "fire" && `, ${burning} out of control`}</span>
+              <span>{name(known ? records.length : 0)}{known && kind === "fire" && !maybe && `, ${burning} out of control`}</span>
             </button>
           );
         })}
