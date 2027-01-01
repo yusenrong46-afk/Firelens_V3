@@ -54,7 +54,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); });
 
 const submit = (q: string) => {
-  fireEvent.change(screen.getByRole("textbox"), { target: { value: q } });
+  fireEvent.change(screen.getAllByRole("textbox").at(-1)!, { target: { value: q } });
   fireEvent.click(screen.getByRole("button", { name: /^(Check|Ask)$/ }));
 };
 const follows = (first: Element, then: Element) => !!(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -404,4 +404,141 @@ test("records that could not be read are said on the map page", () => {
   cleanup();
   render(<Gaps data={{ ...data, layers: { ...data.layers, evacuations: layer } }} />);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+const offer = { id: "pack", text: "Pack a bag.", why: "Ridge is 9 km away.", ref: "fire:1", action: "plan", label: "Build checklist", link: "https://x.ca/pack", needs: ["pets"], chosen_by: "code" };
+const keepIt = { ...offer, id: "save", text: "Save this place.", action: "save", label: "Save", needs: [] };
+const tellThem = { ...offer, id: "tell", text: "Tell family.", why: "Another reason.", action: "message", label: "Draft message", needs: [] };
+/** Answers `/api/suggestions` in turn, the last reply again after that, and keeps what was sent. */
+const suggesting = (...replies: (object | null | Promise<never>)[]) => {
+  const sent: { points: { label: string }[]; question: string; have: string[]; radius_km: number }[] = [];
+  const others = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (p: string, init?: RequestInit) => {
+    if (p !== "/api/suggestions") return others(p, init);
+    sent.push(JSON.parse(init!.body as string));
+    const body = await replies[Math.min(sent.length, replies.length) - 1];
+    return body ? Response.json(body) : Response.json({ detail: "Down." }, { status: 503 });
+  }));
+  return sent;
+};
+const steps = () => screen.queryByRole("region", { name: "Next steps" });
+const posted = (path: string) => vi.mocked(globalThis.fetch).mock.calls.filter(([p]) => p === path).length;
+
+test("next steps come after the answer, which never waits for them", async () => {
+  events = [{ ...answer, situation: base, text: "Ridge is being held." }];
+  const sent = suggesting(new Promise<never>(() => {}));
+  render(<App />);
+  submit("Kelowna? I have a dog");
+  expect(await screen.findByText("Ridge is being held.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Where do I go?" })).toBeTruthy();
+  await waitFor(() => expect(sent).toHaveLength(1));
+  expect(steps()).toBeNull();
+  expect(sent[0]).toEqual({ points: [base.place], radius_km: 50, question: "Kelowna? I have a dog", have: [] });
+});
+
+test("nothing is asked for while the answer is being written, or when no place was checked", async () => {
+  let send!: (e: object) => void;
+  live = new ReadableStream({ start(c) { send = (e) => c.enqueue(new TextEncoder().encode(sse(e))); } });
+  const sent = suggesting({ level: base.level, suggestions: [offer] });
+  render(<App />);
+  submit("Kelowna?");
+  send({ type: "ui", ui: { type: "situation", situation: base } });
+  await screen.findByText("Writing the answer");
+  expect(sent).toHaveLength(0);
+  send({ ...answer, situation: null, text: "Done." });
+  await screen.findByText("Pack a bag.");
+  cleanup();
+  live = null;
+  events = [{ ...answer, situation: null, text: "Hello." }];
+  render(<App />);
+  submit("Hi");
+  await screen.findByText("Hello.");
+  expect(sent).toHaveLength(1);
+});
+
+test("only what a model chose is labelled AI-chosen, and a reason shared with the row above is said once", async () => {
+  events = [{ ...answer, situation: base }];
+  suggesting({ level: base.level, suggestions: [offer, { ...keepIt, chosen_by: "model" }] });
+  render(<App />);
+  submit("Kelowna?");
+  await screen.findByText("Pack a bag.");
+  expect([...steps()!.querySelectorAll("li")].map((x) => x.textContent!.includes("AI-chosen"))).toEqual([false, true]);
+  expect(screen.getAllByText(offer.why)).toHaveLength(1);
+});
+
+test("a suggestion does nothing until it is tapped", async () => {
+  events = [{ ...answer, situation: base }];
+  const sent = suggesting({ level: base.level, suggestions: [offer, keepIt, tellThem] });
+  render(<App />);
+  submit("Kelowna?");
+  await screen.findByText("Pack a bag.");
+  expect(loadSaved()).toEqual([]);
+  expect(posted("/api/plan")).toBe(0);
+  const press = (name: string) => fireEvent.click([...steps()!.querySelectorAll("button")].find((b) => b.textContent === name)!);
+  press("Save");
+  expect(loadSaved().map((s) => s.seen.place.label)).toEqual(["Kelowna"]);
+  expect([...steps()!.querySelectorAll("button")].find((b) => b.textContent === "Saved")!.disabled).toBe(true);
+  press("Build checklist");
+  await waitFor(() => expect(screen.queryByText("Pack a bag.")).toBeNull());
+  const body = vi.mocked(globalThis.fetch).mock.calls.find(([p]) => p === "/api/plan")![1]!.body as string;
+  expect(JSON.parse(body)).toMatchObject({ needs: ["pets"] });
+  press("Draft message");
+  expect(await screen.findByRole("heading", { name: "Message about Kelowna" })).toBeTruthy();
+  expect(screen.queryByText("Tell family.")).toBeNull();
+  expect(sent).toHaveLength(1);
+  submit("And now?");
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent[1]!.have).toEqual(["plan", "message", "save"]);
+});
+
+test("under an order the actions are links, and 911 is a call", async () => {
+  events = [{ ...answer, situation: order }];
+  suggesting({ level: "inside_order", suggestions: [
+    { ...offer, id: "leave", text: "Leave now, by the route given.", action: "open", label: "Notice", needs: [] },
+    { ...offer, id: "help", text: "Call 911 if you cannot.", action: "call", label: "Call 911", needs: [] }] });
+  render(<App />);
+  submit("Kelowna?");
+  await screen.findByText("Leave now, by the route given.");
+  const links = [...steps()!.querySelectorAll("a")];
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([offer.link, "tel:911"]);
+  expect(follows(screen.getByRole("heading", { name: order.act }), links[0]!)).toBe(true);
+});
+
+test("a suggestion that does not match the status shown is left out, unless it is an order's", async () => {
+  events = [{ ...answer, situation: base }];
+  const sent = suggesting({ level: "nothing_found", suggestions: [offer] }, { level: "inside_order", suggestions: [{ ...offer, text: "Leave now." }] });
+  render(<App />);
+  submit("Kelowna?");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await act(async () => {});
+  expect(steps()).toBeNull();
+  submit("And now?");
+  expect(await screen.findByText("Leave now.")).toBeTruthy();
+});
+
+test("when suggestions fail the page says nothing about it", async () => {
+  events = [{ ...answer, situation: base }];
+  const sent = suggesting(null);
+  render(<App />);
+  submit("Kelowna?");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  await act(async () => {});
+  expect(steps()).toBeNull();
+  expect(screen.queryByText("Down.")).toBeNull();
+  expect(screen.getByRole("button", { name: "Checklist" })).toBeTruthy();
+});
+
+test("a pin gets next steps too, only the newest turn shows them, and an order seen earlier is sent along", async () => {
+  const away = { ...order, place: { label: "Peachland", lat: 49.77, lon: -119.73, exact: false } };
+  events = [{ type: "ui", ui: { type: "situation", situation: base } }, { type: "ui", ui: { type: "situation", situation: away } }, { ...answer, situation: base }];
+  const sent = suggesting({ level: "inside_order", suggestions: [offer] });
+  render(<App />);
+  submit("Kelowna or Peachland?");
+  await screen.findByText("Pack a bag.");
+  place = { ...base, place: { label: "your pin", lat: 49.77, lon: -119.75, exact: true } };
+  fireEvent.click(screen.getByText("drop pin"));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText("Pack a bag.")).toHaveLength(1));
+  expect(sent.map((s) => s.points.map((p) => p.label))).toEqual([["Peachland", "Kelowna"], ["your pin", "Peachland", "Kelowna"]]);
+  expect(sent[1]!.question).toBe("");
 });

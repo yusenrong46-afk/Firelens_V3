@@ -55,6 +55,9 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
 - **No list of allowed questions.** Nano has no records tools, so it can only answer from approved passages or
   hand over. Each answer shows its route and cost.
 - **An order comes first.** If the place is inside an order, code puts "leave now" above whatever the model wrote.
+- **Next steps are offered, never taken.** After an answer, at most two appear. Their words and the reason under each come from
+  [`advice.py`](server/firelens/advice.py), and code decides which fit. Code also picks the two, unless `FIRELENS_SUGGEST` lets a model
+  choose (no run has compared them yet); those are marked "AI-chosen". Under an order no model is asked. Nothing is saved, written or opened without a tap.
 - **Failure still answers.** If models are off, down, wrong or over the daily cap, the same records are shown.
 - **Missing is not none.** A feed that fails is "unavailable", never an empty list. An evacuation record that cannot be read
   makes the places near it "unknown", and a saved place reads "no change" only after it was checked.
@@ -65,6 +68,7 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
 |---|---|
 | `feeds.py`, `places.py` | Official layers and place lookup |
 | `situation.py`, `advice.py` | The judgement about a place, and the safety wording about it |
+| `suggest.py` | Which suggestions are shown, and in what order |
 | `guidance.py`, `data/guidance.yaml` | Approved passages on general topics, and the search over them |
 | `ledger.py` | What was looked up, slots, checks on a draft |
 | `tools.py`, `agent.py` | What the agent can do, and one turn |
