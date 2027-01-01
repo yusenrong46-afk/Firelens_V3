@@ -10,6 +10,7 @@ export type Situation = {
   place: Place; level: Level; headline: string; notices: string[]; radius_km: number; as_of: string; as_of_text: string;
   status: string; act: string; covering: string; nearest: string; // the headline in parts; `covering` is empty outside an order or alert
   fires: Near[]; evacuations: Near[];
+  gaps?: Partial<Record<keyof MapData["layers"], "unavailable" | "unreadable">>; // not in places saved before it was sent
 };
 export type Step = { id: string; text: string; when: "now" | "next" | "prepare"; link: string };
 export type Hop = { tier: string; model: string; why: string; ms: number; usd: number; usd_estimated: boolean; error: string | null };

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { takeEvents, type Situation } from "./api";
 import { App } from "./App";
-import { changes, loadSaved } from "./saved";
+import { changes, loadSaved, report } from "./saved";
 
 const shown = vi.hoisted(() => ({ focus: null as { refs: string[] } | null }));
 vi.mock("./Map", () => ({
@@ -72,7 +72,47 @@ test("changes reports what matters, most serious first", () => {
   expect(changes(base, worse)).toEqual([
     "Now inside an evacuation order", "Ridge went from Being Held to Out of Control", "Ridge went from 10 ha to 90 ha", "New: New, Being Held, 9 km away"]);
   expect(changes(order, { ...order, level: "unknown", fires: [] })).toEqual(["Official records could not be checked"]);
-  expect(changes(base, { ...base, level: "nothing_found", fires: [] })[1]).toContain("No longer listed as active: Ridge");
+  expect(changes(base, { ...base, level: "nothing_found", fires: [] })).toEqual(["No longer listed within 50 km: Ridge"]);
+});
+
+const evac = { ...ordered, ref: "evac:2", km: 8 };
+const beside: Situation = { ...base, level: "evacuation_nearby", status: "Evacuation area nearby", evacuations: [evac] };
+
+test("a record that could not be read is not news that it has gone", () => {
+  const quiet: Situation = { ...base, level: "nothing_found", status: "No wildfire order or alert found", fires: [] };
+  expect(changes(beside, { ...beside, fires: [], gaps: { fires: "unavailable" } })).toEqual([]);
+  expect(changes(base, { ...quiet, gaps: { fires: "unreadable" } })).toEqual(["Could not be checked, as some records are missing: Ridge"]);
+  expect(changes(base, { ...quiet, gaps: { perimeters: "unavailable" } })).toEqual(["Could not be checked, as some records are missing: Ridge"]);
+  expect(changes({ ...quiet, gaps: { fires: "unreadable" } }, base)).toEqual(["Now listed: Ridge, Being Held, 9 km away"]);
+  const down: Situation = { ...quiet, level: "unknown", gaps: { evacuations: "unavailable" } };
+  expect(changes(down, quiet)).toEqual(["Official records can be checked again: No wildfire order or alert found"]);
+  expect(report(beside, { ...beside, fires: [], gaps: { fires: "unavailable" } })).toEqual(["The wildfire records could not be checked"]);
+});
+
+test("evacuation areas are compared one by one, orders first", () => {
+  const alert = { ...evac, status: "Alert" }, far = { ...alert, ref: "evac:3", issuer: "Border District", km: 30 };
+  expect(changes(base, beside)).toEqual(["New: evacuation order from Drill District, 8 km away"]);
+  expect(changes({ ...beside, evacuations: [alert] }, { ...beside, evacuations: [far, evac] })).toEqual([
+    "Now an order: evacuation alert from Drill District, 8 km away", "New: evacuation alert from Border District, 30 km away"]);
+  expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 2 }] })).toEqual(["Closer: evacuation order from Drill District, 2 km away, was 8 km"]);
+  expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 7.8 }] })).toEqual([]);
+  expect(changes(beside, { ...order, evacuations: [{ ...evac, km: 0 }] })).toEqual(["Now inside an evacuation order"]);
+  expect(changes({ ...order, evacuations: [ordered, evac] }, beside)).toEqual(["No longer inside a mapped evacuation area; one is still nearby"]);
+  expect(changes(beside, base)).toEqual([
+    "No longer beside a mapped evacuation area", "No longer listed within 50 km: evacuation order from Drill District"]);
+});
+
+test("a fire that came closer is news, unless the two distances were measured differently", () => {
+  const near = { ...base, fires: [{ ...fire, km: 3 }] };
+  expect(changes(base, near)).toEqual(["Closer: Ridge, 3 km away, was 9 km"]);
+  expect(changes(near, base)).toEqual([]);
+  expect(changes({ ...base, gaps: { perimeters: "unavailable" } }, near)).toEqual([]);
+});
+
+test("only what both checks covered is compared", () => {
+  const far = { ...fire, ref: "fire:2", name: "Far", km: 120 };
+  expect(changes({ ...base, radius_km: 150, fires: [fire, far] }, base)).toEqual([]);
+  expect(changes({ ...base, radius_km: 15 }, { ...base, fires: [fire, { ...far, km: 40 }] })).toEqual([]);
 });
 
 test("official status comes before the model's words, and the checklist can be ticked", async () => {

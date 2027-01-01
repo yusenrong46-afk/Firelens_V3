@@ -340,6 +340,7 @@ def situation_json(s: Situation) -> dict[str, Any]:
         "notices": advice.notices(s),
         "radius_km": s.radius_km,
         "as_of": s.snapshot.taken_at.isoformat(), "as_of_text": advice.when(s.snapshot.taken_at),
+        "gaps": s.gaps,
         "fires": [near(n) for n in s.fires],
         "evacuations": [near(n) for n in s.evacuations],
     }

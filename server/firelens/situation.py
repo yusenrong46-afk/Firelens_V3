@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from pyproj import CRS, Transformer
@@ -45,6 +45,7 @@ class Situation:
     fires: tuple[Near, ...]
     snapshot: Snapshot
     evacuations_unknown: bool = False  # the layer is missing, or a record here or nearby could not be read
+    gaps: dict[Layer, str] = field(default_factory=dict)  # layers this check could not read, or not read in full
 
     @property
     def at(self) -> str:
@@ -90,6 +91,11 @@ def assess(snapshot: Snapshot, place: Place, radius_km: float = RADIUS_KM) -> Si
 
     layer = snapshot.layers[Layer.EVACUATIONS]
     unknown = layer.state is LayerState.UNAVAILABLE or any(g is None or km_to(g) <= EVAC_NEARBY_KM for g in layer.unread)
+    gaps = {
+        name: "unavailable" if view.state is LayerState.UNAVAILABLE else "unreadable"
+        for name, view in snapshot.layers.items()
+        if view.state is LayerState.UNAVAILABLE or any(g is None or km_to(g) <= radius_km for g in view.unread)
+    }
     inside = {n.record.status for n in evacuations if n.km == 0}
     if "Order" in inside:
         level = Level.ORDER
@@ -105,4 +111,4 @@ def assess(snapshot: Snapshot, place: Place, radius_km: float = RADIUS_KM) -> Si
         level = Level.UNKNOWN
     else:
         level = Level.NOTHING_FOUND
-    return Situation(place, radius_km, level, tuple(evacuations), tuple(fires), snapshot, unknown)
+    return Situation(place, radius_km, level, tuple(evacuations), tuple(fires), snapshot, unknown, gaps)

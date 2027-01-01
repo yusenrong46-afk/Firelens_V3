@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from dataclasses import replace
@@ -12,6 +13,7 @@ from firelens import advice
 from firelens.domain import Layer, LayerState, Place
 from firelens.places import Places
 from firelens.situation import Level, assess, ruler
+from firelens.tools import situation_json
 from shapely.geometry import Point
 
 KNOWN = Places(None)._known
@@ -95,6 +97,17 @@ def test_an_unreadable_evacuation_record_is_unknown_near_it_and_everywhere_when_
     lost = replace(drill, layers={**drill.layers, Layer.EVACUATIONS: view})
     assert {assess(lost, KNOWN[n]).level for n in ("kelowna", "kamloops", "tofino")} == {Level.UNKNOWN}
     assert assess(lost, KNOWN["peachland"]).level is Level.ORDER
+
+
+def test_a_check_says_what_it_could_not_read(drill) -> None:
+    """A browser compares two checks of a place. Without this, a layer that is down looks like fires that are out."""
+    def gaps(snapshot, name: str, *radius: float) -> dict[str, str]:
+        return json.loads(json.dumps(situation_json(assess(snapshot, KNOWN[name], *radius))))["gaps"]
+
+    assert gaps(drill, "kelowna") == {}
+    assert gaps(load("drill-evac-down"), "tofino") == {"evacuations": "unavailable"}
+    assert gaps(load("drill-evac-unreadable"), "west kelowna") == {"evacuations": "unreadable"}
+    assert gaps(load("drill-evac-unreadable"), "tofino") == {}  # it is known to be nowhere near
 
 
 def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None:
