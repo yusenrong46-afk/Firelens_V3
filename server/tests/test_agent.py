@@ -705,6 +705,22 @@ def test_a_place_that_is_no_longer_checked_is_said_once(drill, monkeypatch) -> N
     assert not shown(events) and answer["lead"] is None
 
 
+@pytest.mark.parametrize("again", ["draft_message", "watch_place", "make_plan", "records"])
+def test_any_way_of_asking_about_a_place_again_keeps_it_checked(drill, monkeypatch, again: str) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 2)
+    session, vernon = Session(), call("check_place", place="Vernon")
+    for town in ("West Kelowna", "Kelowna"):
+        turn(town, Script(use(call("check_place", place=town)), say(f"{{{{count.fires@{town.lower().replace(' ', '-')}}}}}.")), drill, session)
+    if again == "records":  # AI is off for one turn
+        turn("West Kelowna?", None, drill, session)
+        turn("Vernon?", Script(use(vernon), say("{{count.fires@vernon}}.")), drill, session)
+    else:
+        turn("Both?", Script(use(call(again, place="West Kelowna"), vernon), say("{{count.fires@vernon}}.")), drill, session)
+    _, events = follow_up(Script(say(SIZE)), load("drill-later"), session)
+    assert told(events) == [("West Kelowna", "inside_order")]
+    assert unchecked(events) == [advice.no_longer_checked(["Kelowna"])["text"]]
+
+
 def test_a_place_checked_at_two_distances_is_still_checked_when_one_goes(drill, monkeypatch) -> None:
     monkeypatch.setattr("firelens.agent.KEPT", 1)
     session = Session()
