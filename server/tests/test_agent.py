@@ -8,7 +8,7 @@ from dataclasses import replace
 import httpx
 import pytest
 from conftest import Script, call, hand_off, load, say, turn, use
-from firelens import tools
+from firelens import advice, tools
 from firelens.agent import BUILD, DECLINED, FRONT_PROMPT, PROMPT, Session, run_turn
 from firelens.domain import Layer, Place
 from firelens.guidance import Library
@@ -17,6 +17,7 @@ from firelens.llm import ModelError, OpenRouter, Reply, Truncated
 from firelens.places import Places
 from firelens.settings import Settings
 from firelens.situation import assess
+from shapely.geometry import box
 
 KELOWNA = call("check_place", place="Kelowna")
 GOOD = "Closest is {{fire:D00001.name}}, {{fire:D00001.distance@kelowna}}, now {{fire:D00001.status}}."
@@ -101,6 +102,23 @@ def test_a_distance_never_names_its_place_twice(drill) -> None:
     assert ledger.fill(f"It is {slot} from Kelowna.") == once
     assert ledger.fill(f"{slot} from Vernon").endswith(" from Vernon")  # another place is left alone
     assert ledger.fill(f"{slot} from Kelownan sources").endswith(" from Kelownan sources")
+
+
+def test_a_count_belongs_to_the_filter_and_the_distance_it_was_made_with(drill) -> None:
+    both = use(call("find_fires"), call("find_fires", status="Out of Control"), call("find_evacuations"), call("find_evacuations", status="Order"))
+    slots = "fires@bc", "fires@bc-out-of-control", "evacuations@bc", "evacuations@bc-order"
+    model = Script(both, say(", ".join(f"{{{{count.{s}}}}}" for s in slots)))
+    answer, _ = turn("How many?", model, drill)
+    assert answer["text"] == "5, 3 out of control, 3, 1"
+    told = [json.loads(m["content"])["at"] for m in model.seen[-1][1] if m["role"] == "tool"]
+    assert told == ["bc", "bc-out-of-control", "bc", "bc-order"]
+    near = use(KELOWNA, call("check_place", place="Kelowna", radius_km=150))
+    answer, _ = turn("Near Kelowna?", Script(near, say("{{count.fires@kelowna}} and {{count.fires@kelowna-150km}}")), drill)
+    small, large = (len(assess(drill, Places(None)._known["kelowna"], r).fires) for r in (50, 150))
+    assert answer["text"] == f"{small} and {large}" and small < large
+    filtered = use(call("find_fires", status="Out of Control"))
+    model = Script(filtered, say("There are {{count.fires@bc}} fires."), say("Records list {{count.fires@bc-out-of-control}}."))
+    assert turn("How many fires?", model, drill)[0]["text"] == "Records list 3 out of control."
 
 
 def test_honest_refusals_are_allowed(drill) -> None:
@@ -226,6 +244,14 @@ def test_missing_layer_is_said_out_loud() -> None:
     answer, _ = turn("Orders?", model, down)
     assert answer["situation"]["level"] == "unknown" and model.tiers == ["front", "main", "main"]
     assert answer["lead"] == answer["situation"]["headline"] and "cannot check" in answer["lead"]
+
+
+def test_the_model_is_told_what_could_not_be_read() -> None:
+    model = Script(use(call("check_place", place="Peachland"), call("find_evacuations")), say("Check EmergencyInfoBC now."))
+    answer, _ = turn("Orders?", model, load("drill-evac-unreadable"))
+    told = [json.loads(m["content"]) for m in model.seen[-1][1] if m["role"] == "tool"]
+    assert [t["records_that_could_not_be_read"] for t in told] == [{"evacuations": 1}] * 2
+    assert answer["situation"]["level"] == "unknown" and "cannot check" in answer["lead"]
 
 
 def test_without_a_model_records_still_answer(drill) -> None:
@@ -470,6 +496,261 @@ def test_a_link_the_model_writes_is_shown_as_its_words(drill) -> None:
     text = "Check [DriveBC](https://www.drivebc.ca/) before you go. Drill Ridge [see the map] (north side)."
     answer, _ = turn("Is the highway open?", Script(say(text)), drill)
     assert answer["text"] == "Check DriveBC before you go. Drill Ridge [see the map] (north side)."
+
+
+def test_facts_from_an_earlier_turn_are_read_again_when_the_records_are_newer(drill) -> None:
+    session, size = Session(), "{{fire:D00001.size}}"
+    turn("Kelowna?", Script(use(KELOWNA, call("find_fires")), say(f"It is {size}.")), drill, session)
+    later = load("drill-later")
+    model = Script(say(f"It is {size}, {{{{fire:D00001.distance@kelowna}}}}."))
+    answer, _ = turn("And now?", model, later, session)
+    assert answer["text"].startswith("It is 6,120 ha, ")
+    told = json.loads(model.seen[-1][1][-1]["content"].split("<context>")[1].removesuffix("</context>"))
+    assert told["looked_up_earlier"][0]["fires"][0]["size_ha"] == 6120
+    assert "count.fires@bc" not in session.ledger.facts  # a list of the whole province has to be made again
+
+    gone = replace(later, taken_at=later.taken_at.replace(hour=5), layers={**later.layers, Layer.FIRES: replace(later.layers[Layer.FIRES], records=())})
+    model = Script(say(f"It is {size}."), say("That fire is no longer listed."))
+    answer, _ = turn("And now?", model, gone, session)
+    assert answer["text"] == "That fire is no longer listed." and "Unknown slot" in str(model.seen[-1][1][-1])
+    assert session.ledger.read  # so the front model still may not type a status
+
+
+def test_what_was_measured_from_a_pin_follows_the_pin(drill) -> None:
+    session, distance = Session(), "{{fire:D00001.distance@your-pin}}"
+
+    def ask(model: Script, *at: float) -> str:
+        named = {"pin": Place("your pin", *at, True)} if at else {}
+        return turn("How close is it?", model, drill, session, named=named)[0]["text"]
+
+    first = ask(Script(use(call("check_place", place="pin")), say(f"{distance}.")), 49.88, -119.49)
+    assert first.startswith("24 km from your pin")
+    assert ask(Script(say(f"{distance}.")), 49.80, -120.0).startswith("6.6 km from your pin")
+    far = Script(say(f"{distance}."), say("Nothing from here."))
+    assert ask(far, 54.0, -125.0) == "Nothing from here." and "Unknown slot" in str(far.seen[-1][1][-1])
+    gone = Script(say("{{count.fires@your-pin}}."), say("Drop a pin first."))
+    assert ask(gone) == "Drop a pin first." and not session.known
+
+
+CAUTION = {"inside_order": "leave now", "inside_alert": "be ready to leave", "unknown": "cannot check"}
+SIZE = "It is {{fire:D00001.size}}."
+
+
+def follow_up(model: Script, snapshot, session: Session, named=None) -> tuple[dict, list[dict]]:
+    """A later turn. What the person must see first is already on its way when the first model is called."""
+    async def go() -> list[dict]:
+        stream = run_turn("How big is the fire?", session, snapshot, Places(None), named or {}, model, Settings())
+        first = await anext(stream)
+        assert first["type"] == "ui" and first["ui"]["type"] == "situation" and not model.seen
+        return [first, *[e async for e in stream]]
+
+    events = asyncio.run(go())
+    return events[-1], events
+
+
+def told(events: list[dict]) -> list[tuple[str, str]]:
+    return [(u["situation"]["place"]["label"], u["situation"]["level"]) for u in shown(events) if u["type"] == "situation"]
+
+
+@pytest.mark.parametrize(("place", "before", "after", "level"), [
+    ("West Kelowna", "drill", "drill-later", "inside_order"),
+    ("West Kelowna", "drill-quiet", "drill", "inside_alert"),
+    ("West Kelowna", "drill", "drill-evac-down", "unknown"),
+    ("Peachland", "drill", "drill-evac-unreadable", "unknown"),
+])
+def test_a_place_whose_status_changed_is_shown_before_any_model_runs(place: str, before: str, after: str, level: str) -> None:
+    session = Session()
+    turn(place, Script(use(call("check_place", place=place)), say("{{count.evacuations@" + place.lower().replace(" ", "-") + "}}.")), load(before), session)
+    answer, events = follow_up(Script(say(SIZE)), load(after), session)
+    assert told(events) == [(place, level)] and answer["text"].endswith(" ha.")
+    assert answer["situation"]["level"] == level
+    assert answer["lead"] == answer["situation"]["headline"] and CAUTION[level] in answer["lead"]
+    again, events = turn("And the nearest one?", Script(say(SIZE)), load(after), session)
+    assert again["lead"] is None and not shown(events)  # said once, as for a place just looked up
+
+
+@pytest.mark.parametrize(("to", "drill_name", "level"), [
+    ((49.765, -119.74), "drill", "inside_order"),
+    ((49.86, -119.60), "drill", "inside_alert"),
+    ((49.765, -119.74), "drill-evac-unreadable", "unknown"),
+])
+def test_a_pin_moved_into_an_order_is_shown_before_any_model_runs(to: tuple[float, float], drill_name: str, level: str) -> None:
+    session, records = Session(), load(drill_name)
+    look = Script(use(call("check_place", place="pin")), use(call("find_fires")), say(SIZE))
+    first, _ = turn("How big is the fire?", look, records, session, named={"pin": Place("your pin", 54.0, -125.0, True)})
+    assert first["lead"] is None
+    answer, events = follow_up(Script(say(SIZE)), records, session, {"pin": Place("your pin", *to, True)})
+    assert told(events) == [("your pin", level)] and answer["text"] == "It is 4,210 ha."
+    assert answer["lead"] == answer["situation"]["headline"] and CAUTION[level] in answer["lead"]
+
+
+def test_every_place_that_changed_is_shown_however_long_ago_it_was_asked_about(drill) -> None:
+    session, towns = Session(), ("West Kelowna", "Kelowna", "Vernon", "Penticton", "Kamloops")
+    for town in towns:
+        tool, seen = "draft_message" if town == "Vernon" else "check_place", f"{{{{count.fires@{town.lower().replace(' ', '-')}}}}}."
+        turn(town, Script(use(call(tool, place=town)), say(seen)), drill, session)
+    view = drill.layers[Layer.EVACUATIONS]
+    wide = replace(view.records[0], geometry=box(-119.8, 49.4, -119.2, 50.4))  # all but Kamloops
+    grown = replace(drill, taken_at=drill.taken_at.replace(hour=20), layers={**drill.layers, Layer.EVACUATIONS: replace(view, records=(wide,))})
+    answer, events = follow_up(Script(say(SIZE)), grown, session)
+    assert sorted(told(events)) == sorted((t, "inside_order") for t in towns[:-1])
+    assert answer["situation"]["level"] == "inside_order" and "leave now" in answer["lead"]
+
+
+def test_the_most_serious_change_leads_and_an_ended_order_is_not_announced(drill) -> None:
+    session = Session()
+    both = use(call("check_place", place="Peachland"), call("check_place", place="West Kelowna"), call("check_place", place="Kelowna"))
+    turn("All three?", Script(both, say("Nothing is listed near them.")), load("drill-quiet"), session)
+    answer, events = follow_up(Script(say(SIZE)), drill, session)
+    assert told(events) == [("Peachland", "inside_order"), ("West Kelowna", "inside_alert")]
+    assert answer["situation"]["place"]["label"] == "Peachland"
+    answer, events = turn("And now?", Script(say("Records list nothing there now.")), load("drill-quiet"), session)
+    assert not shown(events) and answer["lead"] is None
+
+
+class Geocoder:
+    """One address, in West Kelowna. `fails` is how the lookup service answers instead."""
+
+    home = "1 Drill Rd, West Kelowna, BC"
+
+    def __init__(self) -> None:
+        self.fails: httpx.Response | Exception | None = None
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if isinstance(self.fails, Exception):
+            raise self.fails
+        where = {"properties": {"fullAddress": self.home, "score": 99, "matchPrecision": "CIVIC_NUMBER"}, "geometry": {"coordinates": [-119.60, 49.86]}}
+        return self.fails or httpx.Response(200, json={"features": [where]})
+
+    def ask(self, model: Script | None, snapshot, session: Session) -> tuple[dict, list[dict]]:
+        async def go() -> list[dict]:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(self)) as client:
+                return [e async for e in run_turn("How big?", session, snapshot, Places(client), {}, model, Settings())]
+
+        events = asyncio.run(go())
+        return events[-1], events
+
+    def known(self, drill) -> Session:
+        session = Session()
+        self.ask(Script(use(call("check_place", place=self.home)), say(SIZE)), drill, session)
+        return session
+
+
+def unchecked(events: list[dict]) -> list[str]:
+    return [u["text"] for u in shown(events) if u["type"] == "unchecked"]
+
+
+def test_an_address_is_located_again_when_the_records_are_newer(drill) -> None:
+    lookup = Geocoder()
+    session = lookup.known(drill)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session)
+    assert told(events) == [(lookup.home, "inside_order")] and not unchecked(events)
+    assert "49.86" not in json.dumps(session.dump())
+
+
+@pytest.mark.parametrize("fails", [httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(200, json={"features": []})], ids=["down", "slow", "gone"])
+def test_an_address_that_cannot_be_located_again_is_said_and_not_forgotten(drill, fails) -> None:
+    lookup, later = Geocoder(), load("drill-later")
+    session, lookup.fails = lookup.known(drill), fails
+    model = Script(say(SIZE))
+    answer, events = lookup.ask(model, later, session)
+    line = advice.unchecked([lookup.home])
+    assert events[0] == {"type": "ui", "ui": {"type": "unchecked", **line}}  # before any model runs
+    assert lookup.home in line["text"] and "cannot check" in line["text"] and "EmergencyInfoBC" in line["act"]
+    assert answer["lead"] == f"{line['text']} {line['act']}" and answer["situation"] is None and answer["text"] == "It is 6,120 ha."
+    context = json.loads(model.seen[-1][1][-1]["content"].split("<context>")[1].removesuffix("</context>"))
+    assert [(r["place"], r["level"]) for r in context["looked_up_earlier"]] == [(lookup.home, "unchecked")]  # the model is told too
+    again, events = lookup.ask(Script(say(SIZE)), later, session)
+    assert again["lead"] is None and not shown(events)  # said once
+    lookup.fails = None  # the records are the same ones, and the order in them is still news
+    _, events = lookup.ask(Script(say(SIZE)), later, Session.load(json.loads(json.dumps(session.dump()))))
+    assert told(events) == [(lookup.home, "inside_order")]
+
+
+def test_a_slow_lookup_does_not_hold_up_the_turn(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.LOCATE_SECONDS", 0.01)
+    lookup = Geocoder()
+    session = lookup.known(drill)
+
+    async def never(*_) -> Place:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    monkeypatch.setattr(Places, "resolve", never)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session)
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]]
+
+
+def test_an_order_elsewhere_is_said_beside_what_could_not_be_checked(drill) -> None:
+    lookup = Geocoder()
+    session = lookup.known(drill)
+    lookup.ask(Script(use(call("check_place", place="West Kelowna")), say(SIZE)), drill, session)
+    lookup.fails = httpx.Response(503)
+    answer, events = lookup.ask(None, load("drill-later"), session)
+    assert told(events) == [("West Kelowna", "inside_order")] and len(unchecked(events)) == 1
+    assert "leave now" in answer["lead"]
+
+
+def test_a_place_that_is_no_longer_checked_is_said_once(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 2)
+    session, towns = Session(), ("Kelowna", "Vernon", "Kamloops", "Penticton")
+    for town in towns:
+        turn(town, Script(use(call("check_place", place=town)), say(f"{{{{count.fires@{town.lower()}}}}}.")), drill, session)
+    # Kelowna went when Penticton was asked about, and Vernon goes now
+    answer, events = turn("How big?", Script(say("{{fire:D00001.size}}.")), load("drill-later"), session)
+    line = advice.no_longer_checked(["Vernon"])
+    assert unchecked(events) == [line["text"]] and "no longer checks Vernon" in line["text"]
+    assert answer["lead"] == f"{line['text']} {line['act']}" and [r["place"] for r in session.known.values()] == ["Kamloops", "Penticton"]
+    answer, events = turn("And now?", Script(say("{{fire:D00001.size}}.")), load("drill-later"), session)
+    assert not shown(events) and answer["lead"] is None
+
+
+@pytest.mark.parametrize("again", ["draft_message", "watch_place", "make_plan", "records"])
+def test_any_way_of_asking_about_a_place_again_keeps_it_checked(drill, monkeypatch, again: str) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 2)
+    session, vernon = Session(), call("check_place", place="Vernon")
+    for town in ("West Kelowna", "Kelowna"):
+        turn(town, Script(use(call("check_place", place=town)), say(f"{{{{count.fires@{town.lower().replace(' ', '-')}}}}}.")), drill, session)
+    if again == "records":  # AI is off for one turn
+        turn("West Kelowna?", None, drill, session)
+        turn("Vernon?", Script(use(vernon), say("{{count.fires@vernon}}.")), drill, session)
+    else:
+        turn("Both?", Script(use(call(again, place="West Kelowna"), vernon), say("{{count.fires@vernon}}.")), drill, session)
+    _, events = follow_up(Script(say(SIZE)), load("drill-later"), session)
+    assert told(events) == [("West Kelowna", "inside_order")]
+    assert unchecked(events) == [advice.no_longer_checked(["Kelowna"])["text"]]
+
+
+def test_a_place_checked_at_two_distances_is_still_checked_when_one_goes(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.KEPT", 1)
+    session = Session()
+    both = use(KELOWNA, call("check_place", place="Kelowna", radius_km=150))
+    turn("Kelowna?", Script(both, say(GOOD)), drill, session)
+    assert not shown(turn("How big?", Script(say(SIZE)), drill, session)[1])
+
+
+def test_a_change_elsewhere_does_not_answer_for_the_place_asked_about(drill) -> None:
+    def moved_on() -> Session:
+        session = Session()
+        turn("West Kelowna", Script(use(call("check_place", place="West Kelowna")), say("{{evac:902.issuer}}.")), drill, session)
+        return session
+
+    later = load("drill-later")
+    answer, events = turn("Anything near Vernon?", None, later, moved_on())
+    assert told(events) == [("West Kelowna", "inside_order"), ("Vernon", "fire_nearby")]
+    assert "official records show for Vernon" in answer["text"] and "West Kelowna" in answer["lead"]
+    answer, _ = turn("How big is it?", None, later, moved_on())
+    assert "official records show for West Kelowna" in answer["text"]
+    # the line about West Kelowna says nothing about Vernon, so leaving out what was found there is still refused
+    model = Script(use(call("check_place", place="Vernon")), say("Nothing is burning near Vernon."), say("{{fire:D00002.name}} is."))
+    assert turn("Anything near Vernon?", model, later, moved_on())[0]["text"] == "Drill Lake is."
+
+
+def test_the_last_places_checked_are_the_ones_remembered(drill) -> None:
+    session = Session()
+    for name in ("Kelowna", "Vernon", "Kamloops", "Tofino", "Kelowna"):
+        turn(name, Script(use(call("check_place", place=name)), say("{{fire:D00001.name}}." if name == "Kelowna" else f"{{{{count.fires@{name.lower()}}}}}.")), drill, session)
+    assert [r["place"] for r in session.known.values()][-3:] == ["Kamloops", "Tofino", "Kelowna"]
 
 
 def test_a_conversation_survives_being_stored_as_json(drill) -> None:

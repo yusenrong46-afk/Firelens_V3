@@ -33,7 +33,7 @@ from .llm import Message, Model, ModelError, Reply, ToolCall
 from .places import PlaceNotFound, Places
 from .router import Router
 from .settings import Settings
-from .situation import URGENT
+from .situation import URGENT, Situation, assess
 
 PROMPT = """You are FireLens, a wildfire map assistant for people in British Columbia. Help them understand \
 what official records say and take a useful next step. You control their map.
@@ -84,15 +84,74 @@ BUILD = "You can build your own board for these places. Check each one; nothing 
 SPECS = [*tools.SPECS, tools.spec("respond", tools.Respond)]
 
 
+RECENT = 3  # earlier places the models are told about
+KEPT = 20  # earlier places checked again when the records are newer, so that a change at any of them is seen
+LOCATE_SECONDS = 4.0  # to find an earlier address again, before the person is told that it cannot be checked
+UNCHECKED = "unchecked"  # instead of a level, for an earlier place that could not be located. It is tried again each turn
+
+
 @dataclass
 class Session:
     ledger: Ledger = field(default_factory=Ledger)
     history: list[Message] = field(default_factory=list)
-    known: dict[str, dict[str, Any]] = field(default_factory=dict)  # last result per place
+    known: dict[str, dict[str, Any]] = field(default_factory=dict)  # last result per place, latest last
 
     def remember(self, question: str, answer: str) -> None:
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
         self.history = self.history[-12:]
+
+    def asked(self, s: Situation) -> None:
+        """The place was asked about now, by whatever tool: it is the latest, so it is the last to be dropped."""
+        row = self.known.pop(s.at, None)
+        self.known[s.at] = row if row and row["level"] != UNCHECKED else self.ledger.add_situation(s)
+
+    async def refresh(self, c: tools.Context) -> None:
+        """What earlier turns looked up is checked again where the records are newer, or the place is a pin or a saved
+        place, which the person can move. What was read at a place that cannot be checked is forgotten.
+        Places newly in an order or alert, or unknown, go to `c.changed`, and places not checked to `c.unchecked`:
+        the person is told, not only the model."""
+        newer = self.ledger.outdated(c.snapshot)
+        named = {p.label.lower(): p for p in c.named.values()}
+
+        async def locate(label: str) -> Place | None:
+            """Where it is now. Sessions hold no coordinates, so an address is looked up again."""
+            if label.lower() in named or label == tools.PIN:
+                return named.get(label.lower())
+            with contextlib.suppress(PlaceNotFound, TimeoutError):
+                async with asyncio.timeout(LOCATE_SECONDS):
+                    found = await c.places.resolve(label)
+                return found if found.label == label else None
+            return None
+
+        rows = dict(list(self.known.items())[-KEPT:])
+        earlier = list(dict.fromkeys(row["place"] for row in self.known.values()))
+        levels = {row["place"]: row["level"] for row in rows.values()}
+        again = [x for x in levels if newer or x.lower() in named or x == tools.PIN or levels[x] == UNCHECKED]
+        where = dict(zip(again, await asyncio.gather(*map(locate, again)), strict=True))
+        if newer:  # only now: a turn abandoned while an address is looked up must leave the session as it was
+            self.ledger.reread(c.snapshot)
+        for at, row in self.known.items():
+            if row["place"] in where or at not in rows:
+                self.ledger.forget(at, Place(row["place"], 0, 0, False).key)
+        changed: dict[str, Situation] = {}
+        lost: dict[str, None] = {}
+        self.known = {}
+        for at, row in rows.items():
+            label = row["place"]
+            if label not in where:
+                self.known[at] = row
+            elif place := where[label]:
+                s = assess(c.snapshot, place, row["radius_km"])
+                self.known[at] = self.ledger.add_situation(s)
+                if s.level in URGENT and s.level != row["level"]:
+                    changed[label] = s  # once, though it was checked at several distances
+            elif label != tools.PIN:  # a pin that is gone was taken away by the person
+                self.known[at] = {"at": at, "place": label, "level": UNCHECKED, "radius_km": row["radius_km"]}
+                if row["level"] != UNCHECKED:
+                    lost[label] = None
+        c.changed = list(changed.values())
+        dropped = [x for x in earlier if x not in levels and (x != tools.PIN or x in named)]
+        c.unchecked = [words(x) for words, x in ((advice.unchecked, list(lost)), (advice.no_longer_checked, dropped)) if x]
 
     def dump(self) -> dict[str, Any]:
         """Everything worth keeping between turns, as plain JSON."""
@@ -190,7 +249,7 @@ async def _front(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["fr
                 offered = set(cited) <= turn.offered.keys()
                 # An empty ledger, so no slot exists for the front. Once records are in the conversation it may
                 # not type a fire status either: that would read as a claim about one of those fires.
-                ledger = Ledger(explained=not turn.session.ledger.refs)
+                ledger = Ledger(explained=not turn.session.ledger.read)
                 problems = ledger.problems(draft.text, turn.question) if offered else ["It cites a passage it was not shown."]
                 out["problems"] = problems
             if not offered:
@@ -236,7 +295,11 @@ async def _tools(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["mo
         write({"type": "step", "tool": c.name, "args": _args(c)})
     results = await asyncio.gather(*(tools.run(c.name, c.arguments, turn.context) for c in allowed))
     outputs = {c.id: r for c, r in zip(allowed, results, strict=True)}
-    turn.session.known |= {r["at"]: r for r in results if "level" in r}
+    for r in results:
+        if "level" in r:
+            turn.session.known[r["at"]] = r
+    for s in turn.context.looked:  # a place a message was drafted about, or that was offered to be saved, counts too
+        turn.session.asked(s)
     for event in turn.context.ui:
         write({"type": "ui", "ui": event})
     turn.context.ui.clear()
@@ -275,24 +338,25 @@ async def _records(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["
     """Official records still get through when the model does not."""
     turn, write = runtime.context, get_stream_writer()
     c, why = turn.context, turn.failure
-    if c.focus is None:
+    if not c.looked:
         place = c.places.mentioned(turn.question)
         name = place.label if place else "pin" if "pin" in c.named else None
         if name:
             try:
                 s = await c.situation(name)
-                turn.session.known[s.place.key] = c.ledger.add_situation(s)
+                turn.session.asked(s)
                 write({"type": "ui", "ui": {"type": "situation", "situation": tools.situation_json(s)}})
             except PlaceNotFound:
                 pass
-    if c.focus is not None:
-        text = f"{why} Here is what official records show for {c.focus.place.label}."
-        key = c.focus.place.key
-        for n in c.focus.fires[:3]:
+    about = tools.most_serious(c.looked) or c.focus
+    if about is not None:
+        text = f"{why} Here is what official records show for {about.place.label}."
+        key = about.place.key
+        for n in about.fires[:3]:
             slot = n.record.ref  # a size slot exists only if the publisher gave a size
             size = f"{{{{{slot}.size}}}}" if n.record.size_ha is not None else advice.hectares(None)
             text += f"\n- {{{{{slot}.name}}}}: {{{{{slot}.status}}}}, {size}, {{{{{slot}.distance@{key}}}}}"
-        c.ledger.add_situation(c.focus)
+        c.ledger.add_situation(about)
     else:
         text = (
             f"{why} Name a B.C. community or drop a pin, and FireLens will show the official records for it. "
@@ -306,11 +370,12 @@ async def _publish(state: State, *, runtime: Runtime[Turn]) -> None:
     text, follow_ups, written_by = state["answer"]
     c, ledger = turn.context, turn.session.ledger
     text = _unlinked(text)
+    unchecked = " ".join(f"{x['text']} {x['act']}" for x in c.unchecked)
     filled = ledger.fill(text)
     turn.session.remember(turn.question, filled)
     get_stream_writer()({
         "type": "answer",
-        "lead": advice.headline(c.focus) if c.focus and c.focus.level in URGENT else None,
+        "lead": advice.headline(c.focus) if c.focus and c.focus.level in URGENT else unchecked or None,
         "text": filled,
         "cited": ledger.cited(text),
         "follow_ups": follow_ups,
@@ -384,13 +449,14 @@ async def run_turn(
         question, session, tools.Context(snapshot, places, session.ledger, named),
         Router(model, settings) if model else None, settings, time.monotonic() + settings.turn_seconds,
     )
+    await session.refresh(turn.context)
     session.ledger.explained = False  # a passage read last turn does not license this turn's words
     if model is None:
         turn.failure = "AI is off."
     about = {
         "map_pin_set": "pin" in named,
         "saved_places": [k for k in named if k != "pin"],
-        "looked_up_earlier": list(session.known.values())[-3:],
+        "looked_up_earlier": list(session.known.values())[-RECENT:],
     }
     turn.messages = [
         {"role": "system", "content": PROMPT},
@@ -404,6 +470,10 @@ async def run_turn(
     # Closing the stream cancels whatever the graph is doing, so an abandoned turn stops calling models.
     events = GRAPH.astream({}, {"recursion_limit": 50}, context=turn, stream_mode="custom")
     try:
+        for s in turn.context.changed:  # each one, and before any model runs: no answer may hide a new order
+            yield {"type": "ui", "ui": {"type": "situation", "situation": tools.situation_json(s)}}
+        for line in turn.context.unchecked:
+            yield {"type": "ui", "ui": {"type": "unchecked", **line}}
         async with contextlib.aclosing(cast(AsyncGenerator[Event, None], events)) as stream:
             while True:
                 with traced.active():

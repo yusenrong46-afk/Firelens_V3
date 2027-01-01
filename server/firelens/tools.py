@@ -17,23 +17,24 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from . import advice, tracing
 from .domain import Layer, Place, Snapshot
 from .guidance import Library, Passage, parse
-from .ledger import Ledger
+from .ledger import Ledger, unread
 from .places import PlaceNotFound, Places
-from .situation import URGENT, Level, Situation, assess
+from .situation import RADIUS_KM, URGENT, Level, Situation, assess
 
 
 class Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+PIN = "your pin"  # its label
 PLACE = "A community or address in B.C., the name of a saved place, or 'pin' for the user's map pin."
 
 
 class CheckPlace(Args):
-    """Check official fires and evacuation areas around one place. Start here for any question about somewhere specific. Call once per place; places can be checked in parallel."""
+    """Check official wildfires and wildfire evacuation areas around one place. Floods and other hazards are not covered. Start here for any question about somewhere specific. Call once per place; places can be checked in parallel."""
 
     place: str = Field(description=PLACE, min_length=1, max_length=120)
-    radius_km: float = Field(50, ge=5, le=200)
+    radius_km: float = Field(RADIUS_KM, ge=5, le=200, description="The nearest 15 km are always checked.")
 
 
 class FindFires(Args):
@@ -88,25 +89,34 @@ class Context:
     ledger: Ledger
     named: dict[str, Place] = field(default_factory=dict)  # "pin" and saved places
     ui: list[dict[str, Any]] = field(default_factory=list)
-    focus: Situation | None = None  # the most serious place looked at this turn
+    looked: list[Situation] = field(default_factory=list)  # places looked up this turn
+    changed: list[Situation] = field(default_factory=list)  # places from earlier turns, newly in an order or alert, or unknown
+    unchecked: list[dict[str, str]] = field(default_factory=list)  # advice.py's words on earlier places it could not check
     nearby: set[str] = field(default_factory=set)  # what check_place found where no order or alert applies
+
+    @property
+    def focus(self) -> Situation | None:
+        """The most serious place this turn is about. Code states its status above the answer."""
+        return most_serious([*self.changed, *self.looked])
 
     def omissions(self, text: str) -> list[str]:
         """A draft that uses none of the records just found may be saying there are none, in any wording or
-        language. Under an order or alert, code's own line stands above the answer, so this does not apply."""
-        if not self.nearby or (self.focus and self.focus.level in URGENT) or self.nearby & self.ledger.subjects(text):
+        language. Under an order or alert, code's own line stands above the answer, so this does not apply.
+        A line about a place from an earlier turn does not speak for the place just looked up."""
+        if not self.nearby or any(s.level in URGENT for s in self.looked) or self.nearby & self.ledger.subjects(text):
             return []
         return ["Records were found near the place and the answer uses none of them. Use a slot for at least one."]
 
-    async def situation(self, place: str, radius_km: float = 50) -> Situation:
+    async def situation(self, place: str, radius_km: float = RADIUS_KM) -> Situation:
         found = self.named.get(place.strip().lower()) or await self.places.resolve(place)
         s = assess(self.snapshot, found, radius_km)
-        order = ["inside_order", "inside_alert", "unknown"]
-        rank = order.index(s.level) if s.level in order else len(order)
-        old = order.index(self.focus.level) if self.focus and self.focus.level in order else len(order)
-        if self.focus is None or rank <= old:
-            self.focus = s
+        self.looked.append(s)
         return s
+
+
+def most_serious(found: list[Situation]) -> Situation | None:
+    """The latest, if several are equally serious."""
+    return min(reversed(found), key=lambda s: URGENT.index(s.level) if s.level in URGENT else len(URGENT), default=None)
 
 
 async def _check(a: CheckPlace, c: Context) -> dict[str, Any]:
@@ -114,8 +124,13 @@ async def _check(a: CheckPlace, c: Context) -> dict[str, Any]:
     c.ui.append({"type": "situation", "situation": situation_json(s)})
     if s.level in (Level.EVAC_NEARBY, Level.FIRE_NEARBY):
         c.nearby |= {n.record.ref for n in (*s.fires, *s.evacuations)}
-        c.nearby |= {f"count.{kind}@{s.place.key}" for kind, found in (("fires", s.fires), ("evacuations", s.evacuations)) if found}
+        c.nearby |= {f"count.{kind}@{s.at}" for kind, found in (("fires", s.fires), ("evacuations", s.evacuations)) if found}
     return c.ledger.add_situation(s)
+
+
+def _bc(status: str) -> str:
+    """`at` for a province-wide list. Each filter has its own, so that its count is never read as another's."""
+    return "bc" if status == "any" else f"bc-{status.lower().replace(' ', '-')}"
 
 
 async def _fires(a: FindFires, c: Context) -> dict[str, Any]:
@@ -123,16 +138,20 @@ async def _fires(a: FindFires, c: Context) -> dict[str, Any]:
         return {"error": "Fire records are unavailable right now. Say so; do not say there are none."}
     rows = [r for r in c.snapshot.records(Layer.FIRES) if a.status in ("any", r.status)]
     rows.sort(key=lambda r: (a.sort == "fires_of_note" and not r.fire_of_note, -(r.size_ha or 0)))
-    c.ledger.facts["count.fires@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "fires": [c.ledger.add_record(r) for r in rows[: a.limit]]}
+    at = _bc(a.status)
+    # A status typed by hand is refused, so a count of one status says which it is.
+    count = str(len(rows)) if a.status == "any" else f"{len(rows)} {a.status.lower()}"
+    c.ledger.facts[f"count.fires@{at}"] = count
+    return {"at": at, "total": len(rows), "count_slot_reads": count, "fires": [c.ledger.add_record(r) for r in rows[: a.limit]], **unread(c.snapshot, Layer.FIRES)}
 
 
 async def _evacuations(a: FindEvacuations, c: Context) -> dict[str, Any]:
     if Layer.EVACUATIONS in c.snapshot.missing():
         return {"error": "Evacuation records are unavailable right now. Say so; do not say there are none."}
     rows = [r for r in c.snapshot.records(Layer.EVACUATIONS) if a.status in ("any", r.status)]
-    c.ledger.facts["count.evacuations@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]]}
+    at = _bc(a.status)
+    c.ledger.facts[f"count.evacuations@{at}"] = str(len(rows))
+    return {"at": at, "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]], **unread(c.snapshot, Layer.EVACUATIONS)}
 
 
 async def _show(a: ShowOnMap, c: Context) -> dict[str, Any]:
@@ -330,6 +349,7 @@ def situation_json(s: Situation) -> dict[str, Any]:
         "notices": advice.notices(s),
         "radius_km": s.radius_km,
         "as_of": s.snapshot.taken_at.isoformat(), "as_of_text": advice.when(s.snapshot.taken_at),
+        "gaps": s.gaps,
         "fires": [near(n) for n in s.fires],
         "evacuations": [near(n) for n in s.evacuations],
     }

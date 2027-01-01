@@ -41,7 +41,11 @@ class LayerView:
     state: LayerState
     records: tuple[Record, ...] = ()
     retrieved_at: datetime | None = None
-    skipped: int = 0  # records the publisher sent that could not be read
+    unread: tuple[BaseGeometry | None, ...] = ()  # where each record that could not be read is, if even that is known
+
+    @property
+    def skipped(self) -> int:
+        return len(self.unread)
 
 
 @dataclass(frozen=True)

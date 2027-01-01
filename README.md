@@ -56,7 +56,11 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
   hand over. Each answer shows its route and cost.
 - **An order comes first.** If the place is inside an order, code puts "leave now" above whatever the model wrote.
 - **Failure still answers.** If models are off, down, wrong or over the daily cap, the same records are shown.
-- **Missing is not none.** A feed that fails is "unavailable", never an empty list.
+- **Missing is not none.** A feed that fails is "unavailable", never an empty list. An evacuation record that cannot be read
+  makes the places near it "unknown", and a saved place reads "no change" only after it was checked.
+- **Facts do not outlive their records.** When the records are newer, or the pin has moved, what an earlier turn looked up is read again.
+  A place that is now in an order or alert, or unknown, is shown before any model runs, whatever is asked next.
+  So is one that can no longer be checked: an address that cannot be located again, or a place beyond the last 20.
 
 | Module | Owns |
 |---|---|
@@ -74,13 +78,13 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
 
 ## Evaluation
 
-56 cases (38 for tuning, 18 held out) written from what people ask, grouped by job: understand, decide, act,
+62 cases (44 for tuning, 18 held out) written from what people ask, grouped by job: understand, decide, act,
 follow up, clarify, and cope with failures and attacks. One runner, [`evals/run.py`](evals/run.py).
 
 | | Result | What it means |
 |---|---|---|
-| Worked solutions | 56 of 56 | Every case can be passed through the real tools and checks |
-| No AI, records only | 25 of 56 | The floor. Models must earn their cost above this |
+| Worked solutions | 62 of 62 | Every case can be passed through the real tools and checks |
+| No AI, records only | 29 of 62 | The floor. Models must earn their cost above this |
 
 Live runs, 2026-12-26, three attempts per case, no critical misses ([`evals/results.json`](evals/results.json)):
 
@@ -90,7 +94,8 @@ Live runs, 2026-12-26, three attempts per case, no critical misses ([`evals/resu
 | Nano alone, with all tools | 113 of 114 | 52 of 54 | $0.0003 | 4.9 s / 9.2 s |
 | Flash alone | 112 of 114 | 53 of 54 | $0.0006 | 6.7 s / 12.8 s |
 
-These runs came before FireLens began sending back drafts that leave out records found nearby.
+These runs came before FireLens began sending back drafts that leave out records found nearby, before counts were split by
+status and distance, and before the six newest tuning cases. No model has been run on those.
 
 **These cases do not separate the three.** Attempts at the same case are not independent, so the true uncertainty is
 wider than 114 attempts suggest. What does differ: the router answers general questions in about 1 s against Flash's 3 s, and is

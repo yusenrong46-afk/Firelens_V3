@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type Ref } from "react";
 import { getPlan, type Answer, type Hop, type MapData, type Near, type Place, type Situation, type Step, type Ui } from "./api";
 import { Icon } from "./icons";
-import type { Saved } from "./saved";
+import type { News, Saved } from "./saved";
 import { EMERGENCY_INFO, Plate, SIGN } from "./ui";
 
 export type Work = { tool: string; place: string; done: boolean };
@@ -19,13 +19,16 @@ const covering = (s: Situation) =>
   inside(s) ? s.evacuations.find((e) => e.km === 0 && e.status === (s.level === "inside_order" ? "Order" : "Alert")) : undefined;
 
 const LAYER = { fires: "Wildfire", perimeters: "Fire perimeter", evacuations: "Evacuation" };
-const whole = (data: MapData | null) => !!data && Object.values(data.layers).every((l) => l.state === "ok");
+const whole = (data: MapData | null) => !!data && Object.values(data.layers).every((l) => l.state === "ok" && !l.unread);
 
 /** Missing is not none: what could not be loaded or refreshed. */
 export function Gaps({ data }: { data: MapData }) {
   const lines = (Object.keys(LAYER) as (keyof typeof LAYER)[]).flatMap((k) =>
     data.layers[k].state === "unavailable" ? [`${LAYER[k]} records are unavailable. Missing records do not mean there are none.`]
-    : data.layers[k].state === "stale" ? [`${LAYER[k]} records could not be refreshed. Showing an older copy.`] : []);
+    : [
+      ...(data.layers[k].state === "stale" ? [`${LAYER[k]} records could not be refreshed. Showing an older copy.`] : []),
+      ...(data.layers[k].unread ? [`${data.layers[k].unread} ${LAYER[k].toLowerCase()} record(s) could not be read and are not shown.`] : []),
+    ]);
   return lines.length > 0 && <p className="gap" role="alert">{lines.join(" ")}</p>;
 }
 
@@ -45,27 +48,28 @@ export function Counts({ data, error, onShow }: { data: MapData | null; error: s
           const records = data?.features.filter(({ properties: p }) => p.layer === layer && (!status || p.status === status)) ?? [];
           const missing = data ? data.layers[layer].state === "unavailable" : !!error;
           const known = !!data && !missing;
+          const maybe = known && !records.length && !!data.layers[layer].unread; // none, or one that could not be read
           const burning = records.filter((r) => r.properties.status === "Out of Control").length;
           return (
             <button key={kind} className={`tile ${kind}`} disabled={!known || !records.length}
               onClick={() => onShow(records.map((r) => r.properties.ref))}>
               <span className="figure">
-                {missing ? <b className="none">Unavailable</b> : <><b>{known ? records.length : ""}</b><Icon name={sign} size={24} weight={1.9} /></>}
+                {missing || maybe ? <b className="none">{missing ? "Unavailable" : "Unknown"}</b> : <><b>{known ? records.length : ""}</b><Icon name={sign} size={24} weight={1.9} /></>}
               </span>{" "}
-              <span>{name(known ? records.length : 0)}{known && kind === "fire" && `, ${burning} out of control`}</span>
+              <span>{name(known ? records.length : 0)}{known && kind === "fire" && !maybe && `, ${burning} out of control`}</span>
             </button>
           );
         })}
       </div>
       {data && <Gaps data={data} />}
-      {data ? <p className="time">Records from {data.taken_at_text}. They can lag what is happening on the ground.</p>
+      {data ? <p className="time">Records from {data.taken_at_text}. They can lag what is happening on the ground. Orders and alerts here are for wildfires only.</p>
         : <p className="time" role={error ? "alert" : undefined}>{error || "Loading official records"}</p>}
     </section>
   );
 }
 
 export function SavedPlaces({ saved, news, title, onOpen, onRemove }: {
-  saved: Saved[]; news: Record<string, { now: Situation; what: string[] }>; title?: boolean;
+  saved: Saved[]; news: News; title?: boolean;
   onOpen: (place: Place, now?: Situation) => void; onRemove: (label: string) => void;
 }) {
   if (!saved.length) return null;
@@ -74,14 +78,17 @@ export function SavedPlaces({ saved, news, title, onOpen, onRemove }: {
       {title && <h3>Saved places</h3>}
       <ul className="card rows" aria-label="Saved places">
         {saved.map(({ seen: { place, as_of } }) => {
-          const item = news[place.label];
+          const item = news[place.label], checked = item === "failed" ? undefined : item;
+          const since = new Date(as_of).toLocaleDateString("en-CA", { month: "short", day: "numeric" });
           return (
             <li key={place.label}>
-              <button className="open" onClick={() => onOpen(place, item?.now)}>
+              <button className="open" onClick={() => onOpen(place, checked?.now)}>
                 <Icon name="bookmark" />
                 <strong>{place.label}</strong>
-                {item?.what.length ? <span className="changed">{item.what[0]}{item.what.length > 1 && `, and ${item.what.length - 1} more`}</span>
-                  : <span className="soft">No change since {new Date(as_of).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
+                {item === "failed" ? <span className="changed">Could not be checked</span>
+                  : !checked ? <span className="soft">Checking</span>
+                  : checked.what.length ? <span className="changed">{checked.what[0]}{checked.what.length > 1 && `, and ${checked.what.length - 1} more`}</span>
+                  : <span className="soft">No change since {since}</span>}
               </button>
               <button className="remove" aria-label={`Remove ${place.label}`} onClick={(e) => {
                 const row = e.currentTarget.parentElement!;
@@ -122,6 +129,17 @@ export function Official({ s, data, slim }: { s: Situation; data: MapData | null
         {updated && <span>Updated {updated}</span>}
         <a {...link}>{words}<Icon name="out" size={19} weight={2} /></a>
       </div>
+    </Plate>
+  );
+}
+
+/** Places asked about earlier that are not checked now. It is not a status, so it never looks like one being fine. */
+function Unchecked({ status, act, text }: Extract<Ui, { type: "unchecked" }>) {
+  return (
+    <Plate level="unknown" word={status} label={status}>
+      <h2 className="act">{act}</h2>
+      <p>{text}</p>
+      <div className="end"><a href={EMERGENCY_INFO} {...OUT}>EmergencyInfoBC<Icon name="out" size={19} weight={2} /></a></div>
     </Plate>
   );
 }
@@ -169,7 +187,7 @@ export function Records({ s, title }: { s: Situation; title: boolean }) {
 /** What a tool does, while it does it and after. */
 const TOOLS: Record<string, [string, string]> = {
   find_fires: ["Looking for fires across B.C.", "Looked for fires across B.C."],
-  find_evacuations: ["Looking for evacuation orders and alerts", "Looked for evacuation orders and alerts"],
+  find_evacuations: ["Looking for wildfire orders and alerts", "Looked for wildfire orders and alerts"],
   show_on_map: ["Moving the map", "Moved the map"],
   make_plan: ["Building your checklist", "Built your checklist"],
   draft_message: ["Drafting a message", "Drafted a message"],
@@ -177,9 +195,9 @@ const TOOLS: Record<string, [string, string]> = {
   search_guidance: ["Looking up the guidance", "Looked up the guidance"],
 };
 
-function Progress({ turn: { question, work, places }, data }: { turn: Turn; data: MapData | null }) {
-  const checked = whole(data) && places.every((s) => s.level !== "unknown")
-    ? "Checked orders, alerts and fires" : "Looked at the records that loaded";
+function Progress({ turn: { question, work, places, ui }, data }: { turn: Turn; data: MapData | null }) {
+  const checked = whole(data) && places.every((s) => s.level !== "unknown") && !ui.some((u) => u.type === "unchecked")
+    ? "Checked wildfire orders, alerts and fires" : "Looked at the records that loaded";
   const lines: [string, boolean][] = [
     ...places.map((s): [string, boolean] => [`Found ${s.place.label}`, true]),
     ...(places.length ? [[checked, true] as [string, boolean]] : []),
@@ -410,6 +428,7 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
     <article ref={ref} tabIndex={-1} className="turn">
       {t.question && <p className="question">{t.question}</p>}
       {t.places.map((s) => <Official key={s.place.label} s={s} data={data} slim={told(s)} />)}
+      {t.ui.map((u, k) => u.type === "unchecked" && <Unchecked key={k} {...u} />)}
       {working && <Progress turn={t} data={data} />}
       {working && inside(first) && (
         <p className="wait">The {first!.level === "inside_order" ? "order" : "alert"} above comes straight from official records. You do not need to wait for the rest.</p>

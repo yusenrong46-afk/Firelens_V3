@@ -16,7 +16,9 @@ from typing import Any, Protocol
 
 import httpx
 from shapely import make_valid
+from shapely.errors import ShapelyError
 from shapely.geometry import shape
+from shapely.geometry.base import BaseGeometry
 
 from .domain import Layer, LayerState, LayerView, Record, Snapshot
 
@@ -90,18 +92,26 @@ def parse(layer: Layer, feature: dict[str, Any]) -> Record:
     )
 
 
+def _where(feature: Any) -> BaseGeometry | None:
+    try:
+        geometry = make_valid(shape(feature["geometry"]))
+    except (KeyError, TypeError, ValueError, AttributeError, ShapelyError):
+        return None
+    return None if geometry.is_empty else geometry
+
+
 def read_features(layer: Layer, features: list[dict[str, Any]], at: datetime) -> LayerView:
     records: dict[str, Record] = {}
-    skipped = 0
+    unread: list[BaseGeometry | None] = []
     for feature in features:
         try:
             record = parse(layer, feature)
             records[record.ref] = record
-        except (KeyError, TypeError, ValueError, AttributeError):
-            skipped += 1
+        except (KeyError, TypeError, ValueError, AttributeError, ShapelyError):
+            unread.append(_where(feature))
     if features and not records:
         raise FeedError(f"{layer}: no readable record in {len(features)}")
-    return LayerView(LayerState.OK, tuple(records.values()), at, skipped)
+    return LayerView(LayerState.OK, tuple(records.values()), at, tuple(unread))
 
 
 class Source(Protocol):
@@ -183,7 +193,7 @@ class SnapshotStore:
         except (FeedError, httpx.HTTPError, ValueError):
             at, last = self._good.get(layer, (float("-inf"), None))
             if last and self._clock() - at <= self._max_stale:
-                return LayerView(LayerState.STALE, last.records, last.retrieved_at, last.skipped)
+                return LayerView(LayerState.STALE, last.records, last.retrieved_at, last.unread)
             return LayerView(LayerState.UNAVAILABLE)
         self._good[layer] = (self._clock(), view)
         return view

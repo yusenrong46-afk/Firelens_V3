@@ -20,7 +20,7 @@ vi.mock("../Map", () => ({
 const WORDS: Record<Level, [string, string]> = {
   inside_order: ["Evacuation order", "Leave now."], inside_alert: ["Evacuation alert", "Be ready to leave on short notice."],
   unknown: ["Order or alert unknown", "Check EmergencyInfoBC."], evacuation_nearby: ["Evacuation area nearby", ""],
-  fire_nearby: ["Fire nearby", ""], nothing_found: ["No order or alert found", ""],
+  fire_nearby: ["Fire nearby", ""], nothing_found: ["No wildfire order or alert found", ""],
 };
 const DOWN = "Evacuation records could not be loaded. Missing records do not mean there are none.";
 const near = (km: number, name = "Drill Ridge"): Near =>
@@ -370,7 +370,7 @@ test("unavailable evacuation records are said to be unavailable, never read as n
   expect(screen.getByText("This does not mean there are none.")).toBeTruthy();
   expect(screen.getByText(/Evacuation records failed at/)).toBeTruthy();
   expect(screen.getAllByText("Order or alert unknown").length).toBeGreaterThan(1);
-  expect(document.body.textContent).not.toMatch(/No order or alert|Records from/);
+  expect(document.body.textContent).not.toMatch(/No (wildfire )?order or alert|Records from/);
 });
 
 test("a phone lists each building once, as a card when it has one", async () => {

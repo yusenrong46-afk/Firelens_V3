@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import advice
-from .domain import Record
+from .domain import Layer, Record, Snapshot
 from .situation import Near, Situation
 
 SLOT = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
@@ -30,6 +30,16 @@ _FROM = re.compile(r"\S+ km from (.+?)(?: \(from its mapped edge\))?")  # how ad
 _NEGATED = re.compile(r"\b(cannot|can't|can not|not|never|unable|whether|if)\b[^.!?]*$", re.I)
 
 
+def unread(snapshot: Snapshot, *layers: Layer) -> dict[str, Any]:
+    """Told to the model only when there are some: totals and lists leave these records out."""
+    found = {layer.value: n for layer in layers if (n := snapshot.layers[layer].skipped)}
+    return {"records_that_could_not_be_read": found} if found else {}
+
+
+def _stamp(snapshot: Snapshot) -> str:
+    return f"{snapshot.source} {snapshot.taken_at.isoformat()}"
+
+
 @dataclass
 class Ledger:
     """Plain values only, so a conversation can be stored as JSON."""
@@ -37,8 +47,24 @@ class Ledger:
     refs: list[str] = field(default_factory=list)  # records looked up, in order
     facts: dict[str, str] = field(default_factory=dict)
     explained: bool = False
+    read: bool = False  # a record has been looked up at some point in this conversation
+    taken: str = ""  # the snapshot these facts were read from
+
+    def outdated(self, snapshot: Snapshot) -> bool:
+        return self.taken != _stamp(snapshot)
+
+    def reread(self, snapshot: Snapshot) -> None:
+        """Facts last only as long as the snapshot they came from. In a newer one, each record looked up before is
+        read again and everything measured from a place is dropped."""
+        refs, self.refs, self.facts, self.taken = self.refs, [], {}, _stamp(snapshot)
+        for r in filter(None, map(snapshot.find, refs)):
+            self.add_record(r)
+
+    def forget(self, *places: str) -> None:
+        self.facts = {k: v for k, v in self.facts.items() if k.partition("@")[2] not in places}
 
     def add_record(self, r: Record) -> dict[str, Any]:
+        self.read = True
         if r.ref not in self.refs:
             self.refs.append(r.ref)
         self.facts |= {
@@ -66,15 +92,16 @@ class Ledger:
         else:
             edge = " (from its mapped edge)" if n.from_perimeter else ""
             text = f"{advice.km(n.km)} from {s.place.label}{edge}"
-        self.facts[f"{n.record.ref}.distance@{s.place.key}"] = text
+        for at in (s.place.key, s.at):
+            self.facts[f"{n.record.ref}.distance@{at}"] = text
         row["distance_km"] = round(n.km, 1)
         return row
 
     def add_situation(self, s: Situation, limit: int = 8) -> dict[str, Any]:
-        self.facts[f"count.fires@{s.place.key}"] = str(len(s.fires))
-        self.facts[f"count.evacuations@{s.place.key}"] = str(len(s.evacuations))
+        self.facts[f"count.fires@{s.at}"] = str(len(s.fires))
+        self.facts[f"count.evacuations@{s.at}"] = str(len(s.evacuations))
         return {
-            "at": s.place.key,
+            "at": s.at,
             "place": s.place.label,
             "level": s.level.value,
             "radius_km": s.radius_km,
@@ -83,6 +110,7 @@ class Ledger:
             "fires_total": len(s.fires),
             "evacuations_total": len(s.evacuations),
             "layers_unavailable": [layer.value for layer in s.snapshot.missing()],
+            **unread(s.snapshot, *Layer),
         }
 
     def problems(self, text: str, user_text: str) -> list[str]:

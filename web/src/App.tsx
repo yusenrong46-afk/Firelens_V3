@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 import { Danger, Drill, EMERGENCY_INFO, Head, Panel, Prompt, type Cover } from "./ui";
 import "./styles.css";
 import { FireMap, type Focus } from "./Map";
-import { changes, loadSaved, storeSaved, type Saved } from "./saved";
+import { changes, loadSaved, report, storeSaved, type News, type Saved } from "./saved";
 
 const REFRESH_MS = 300_000;
 // An example, and where the drawing has it, the shorter words a phone shows.
@@ -38,7 +38,7 @@ export function App() {
   const [focus, setFocus] = useState<Focus | null>(null);
   const [pin, setPin] = useState<Place | null>(null);
   const [saved, setSaved] = useState<Saved[]>(loadSaved);
-  const [news, setNews] = useState<Record<string, { now: Situation; what: string[] }>>({});
+  const [news, setNews] = useState<News>({});
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,6 +46,7 @@ export function App() {
   const [picking, setPicking] = useState(false); // "Drop a pin": the next tap on the map is a place
   const [cover, setCover] = useState<Cover>(); // what lies over the map
   const [noMap, setNoMap] = useState(false);
+  const kept = useRef(saved); // for answers that arrive later
   const session = useRef(crypto.randomUUID());
   const stop = useRef<AbortController | null>(null);
   const nextId = useRef(0);
@@ -60,26 +61,42 @@ export function App() {
     look({ refs: [...s.evacuations.filter((e) => e.km === 0), ...s.fires.slice(0, 1)].map((r) => r.ref), at: s.place, km: far });
   }, [look, phone]);
 
+  /** Compare a saved place with what the user last saw there. */
+  const compare = useCallback((place: Place, now: Situation) => {
+    const entry = kept.current.find(({ seen: { place: p } }) => p.label === place.label && p.lat === place.lat && p.lon === place.lon);
+    if (!entry) return;
+    setNews((n) => ({ ...n, [place.label]: { now, what: report(entry.seen, now) } }));
+    // Saved from a wider or narrower search: from here on it is compared at the distance it is checked at.
+    if (entry.seen.radius_km !== now.radius_km && !changes(entry.seen, now).length)
+      setSaved((all) => all.map((x) => (x === entry ? { ...x, seen: { ...now, place } } : x)));
+  }, []);
+  /** Say so, but never in place of a change already found. */
+  const failed = useCallback((labels: string[]) => setNews((n) => ({
+    ...n, ...Object.fromEntries(labels.filter((l) => n[l] === undefined || n[l] === "failed" || !n[l].what.length).map((l) => [l, "failed" as const])),
+  })), []);
+  const recheck = useCallback((place: Place) => {
+    checkPlace({ point: place }).then((now) => compare(place, now)).catch(() => failed([place.label]));
+  }, [compare, failed]);
+
   useEffect(() => {
     getHealth().then(setHealth).catch(() => {});
-    const load = () => { if (!document.hidden) getMap().then((d) => { setData(d); setMapError(""); }).catch((e) => setMapError(e.message)); };
+    const load = () => {
+      if (!document.hidden) getMap().then((d) => { setData(d); setMapError(""); })
+        .catch((e) => { setMapError(e.message); failed(kept.current.map((s) => s.seen.place.label)); });
+    };
     load();
     const timer = setInterval(load, REFRESH_MS);
     document.addEventListener("visibilitychange", load);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", load); };
-  }, []);
+  }, [failed]);
 
-  useEffect(() => storeSaved(saved), [saved]);
-  useEffect(() => { // compare each saved place with what the user last saw
-    if (!data) return;
-    for (const s of loadSaved().filter((x) => x.source === data.source))
-      checkPlace({ point: s.seen.place })
-        .then((now) => setNews((n) => ({ ...n, [s.seen.place.label]: { now, what: changes(s.seen, now) } })))
-        .catch(() => {});
-  }, [data]);
-  // Keep the top of the newest turn in view: that is where an order or alert is stated.
-  const last = turns.at(-1);
-  useEffect(() => { latest.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); }, [last?.id, last?.places[0]?.headline]);
+  useEffect(() => { kept.current = saved; storeSaved(saved); }, [saved]);
+  useEffect(() => {
+    if (data) for (const s of kept.current) if (s.source === data.source) recheck(s.seen.place);
+  }, [data, recheck]);
+  // Keep the top of the newest turn in view: that is where an order or alert is stated, and what could not be checked.
+  const last = turns.at(-1), unchecked = last?.ui.filter((u) => u.type === "unchecked").length;
+  useEffect(() => { latest.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }); }, [last?.id, last?.places[0]?.headline, unchecked]);
   // What started a turn (an example, a follow-up) may have gone with it: the focus goes to the turn.
   useEffect(() => { if (document.activeElement === document.body) latest.current?.focus({ preventScroll: true }); }, [last?.id]);
 
@@ -100,6 +117,7 @@ export function App() {
       if (asked !== session.current) return;
       patch(id, () => ({ places: [s] }));
       lookAt(s);
+      compare(point, s);
     } catch (e) {
       patch(id, () => ({ error: (e as Error).message }));
     }
@@ -166,10 +184,12 @@ export function App() {
     }
     const seen = { ...s, place: { ...s.place, label } };
     setSaved((all) => [...all.filter((x) => x.seen.place.label !== label), { source: data?.source ?? "live", seen }].slice(-10));
+    setNews((n) => ({ ...n, [label]: { now: seen, what: report(seen, seen) } }));
+    recheck(seen.place); // it may have been looked up a while ago, or at another distance
   };
   const markSeen = (label: string, now: Situation) => {
     if (now.level !== "unknown") setSaved((all) => all.map((x) => (x.seen.place.label === label ? { ...x, seen: now } : x)));
-    setNews((n) => { const { [label]: _, ...rest } = n; return rest; });
+    setNews((n) => ({ ...n, [label]: { now, what: report(now, now) } }));
     read();
     const id = open(null);
     patch(id, () => ({ places: [now] }));

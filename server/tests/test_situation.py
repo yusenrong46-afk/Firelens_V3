@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import random
 from dataclasses import replace
@@ -12,6 +13,7 @@ from firelens import advice
 from firelens.domain import Layer, LayerState, Place
 from firelens.places import Places
 from firelens.situation import Level, assess, ruler
+from firelens.tools import situation_json
 from shapely.geometry import Point
 
 KNOWN = Places(None)._known
@@ -64,12 +66,48 @@ def test_expected_levels(drill, place: str, level: Level) -> None:
     assert assess(drill, KNOWN[place]).level is level
 
 
+def test_a_small_radius_never_hides_a_nearby_evacuation_area(drill) -> None:
+    rng, near = random.Random(3), 0
+    for _ in range(300):
+        pin = Place("pin", rng.uniform(49.5, 50.1), rng.uniform(-120.3, -119.2), True)
+        usual, close = assess(drill, pin), assess(drill, pin, 5)
+        if usual.level in (Level.ORDER, Level.ALERT, Level.EVAC_NEARBY):
+            near += 1
+            assert close.level is usual.level and close.evacuations
+        assert f"within {close.radius_km:.0f} km" in advice.headline(replace(close, level=Level.NOTHING_FOUND))
+        assert close.radius_km == 15
+    assert near > 50
+
+
 def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
     down = load("drill-evac-down")
     for place in KNOWN.values():
         s = assess(down, place)
         assert s.level is Level.UNKNOWN
         assert any("Missing records do not mean" in n for n in advice.notices(s))
+
+
+def test_an_unreadable_evacuation_record_is_unknown_near_it_and_everywhere_when_it_has_no_place(drill) -> None:
+    for name, level in (("peachland", Level.UNKNOWN), ("west kelowna", Level.ALERT), ("tofino", Level.NOTHING_FOUND)):
+        s = assess(load("drill-evac-unreadable"), KNOWN[name])
+        assert s.level is level and "1 evacuation record(s) could not be read and are not shown." in advice.notices(s)
+        if level is Level.UNKNOWN:
+            assert advice.brief(s)["status"] == "Order or alert unknown" and advice.brief(s)["act"] == "Check EmergencyInfoBC."
+    view = replace(drill.layers[Layer.EVACUATIONS], unread=(None,))
+    lost = replace(drill, layers={**drill.layers, Layer.EVACUATIONS: view})
+    assert {assess(lost, KNOWN[n]).level for n in ("kelowna", "kamloops", "tofino")} == {Level.UNKNOWN}
+    assert assess(lost, KNOWN["peachland"]).level is Level.ORDER
+
+
+def test_a_check_says_what_it_could_not_read(drill) -> None:
+    """A browser compares two checks of a place. Without this, a layer that is down looks like fires that are out."""
+    def gaps(snapshot, name: str, *radius: float) -> dict[str, str]:
+        return json.loads(json.dumps(situation_json(assess(snapshot, KNOWN[name], *radius))))["gaps"]
+
+    assert gaps(drill, "kelowna") == {}
+    assert gaps(load("drill-evac-down"), "tofino") == {"evacuations": "unavailable"}
+    assert gaps(load("drill-evac-unreadable"), "west kelowna") == {"evacuations": "unreadable"}
+    assert gaps(load("drill-evac-unreadable"), "tofino") == {}  # it is known to be nowhere near
 
 
 def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None:
@@ -86,6 +124,17 @@ def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None
         assert " found" not in said["status"] and ("found" not in said[field]), said
 
 
+def test_only_wildfire_orders_are_claimed_to_be_checked(drill) -> None:
+    """The publisher's layer also holds flood and landslide orders, which FireLens does not read."""
+    for name, place in KNOWN.items():
+        s = assess(drill, place)
+        if s.level in (Level.ORDER, Level.ALERT):
+            continue
+        said = f"{advice.brief(s)['status']} {advice.headline(s)}"
+        assert "No order" not in said and "No mapped evacuation" not in said, name
+        assert any("floods" in n and "EmergencyInfoBC" in n for n in advice.notices(s)), name
+
+
 def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:
     s = assess(drill, KNOWN["peachland"])
     steps = advice.plan(s, ["mobility", "pets"])
@@ -95,7 +144,7 @@ def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:
 
 
 def test_every_level_and_need_has_wording() -> None:
-    for name in ("drill", "drill-later", "drill-evac-down", "drill-quiet"):
+    for name in ("drill", "drill-later", "drill-evac-down", "drill-evac-unreadable", "drill-quiet"):
         for place in KNOWN.values():
             s = assess(load(name) if place.label == "Kelowna" else SNAP[name], place)
             assert advice.headline(s) and advice.plan(s, advice.NEEDS)
@@ -103,7 +152,7 @@ def test_every_level_and_need_has_wording() -> None:
             assert text.startswith("DRILL, NOT REAL:") and "emergencyinfobc" in text
 
 
-SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-quiet")}
+SNAP = {n: load(n) for n in ("drill", "drill-later", "drill-evac-down", "drill-evac-unreadable", "drill-quiet")}
 
 
 def test_no_vehicle_plan_never_mentions_your_vehicle(drill) -> None:

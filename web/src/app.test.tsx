@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { takeEvents, type Situation } from "./api";
 import { App } from "./App";
-import { changes, loadSaved } from "./saved";
+import { Counts, Gaps } from "./cards";
+import { changes, loadSaved, report } from "./saved";
 
 const shown = vi.hoisted(() => ({ focus: null as { refs: string[] } | null }));
 vi.mock("./Map", () => ({
@@ -72,7 +73,47 @@ test("changes reports what matters, most serious first", () => {
   expect(changes(base, worse)).toEqual([
     "Now inside an evacuation order", "Ridge went from Being Held to Out of Control", "Ridge went from 10 ha to 90 ha", "New: New, Being Held, 9 km away"]);
   expect(changes(order, { ...order, level: "unknown", fires: [] })).toEqual(["Official records could not be checked"]);
-  expect(changes(base, { ...base, level: "nothing_found", fires: [] })[1]).toContain("No longer listed as active: Ridge");
+  expect(changes(base, { ...base, level: "nothing_found", fires: [] })).toEqual(["No longer listed within 50 km: Ridge"]);
+});
+
+const evac = { ...ordered, ref: "evac:2", km: 8 };
+const beside: Situation = { ...base, level: "evacuation_nearby", status: "Evacuation area nearby", evacuations: [evac] };
+
+test("a record that could not be read is not news that it has gone", () => {
+  const quiet: Situation = { ...base, level: "nothing_found", status: "No wildfire order or alert found", fires: [] };
+  expect(changes(beside, { ...beside, fires: [], gaps: { fires: "unavailable" } })).toEqual([]);
+  expect(changes(base, { ...quiet, gaps: { fires: "unreadable" } })).toEqual(["Could not be checked, as some records are missing: Ridge"]);
+  expect(changes(base, { ...quiet, gaps: { perimeters: "unavailable" } })).toEqual(["Could not be checked, as some records are missing: Ridge"]);
+  expect(changes({ ...quiet, gaps: { fires: "unreadable" } }, base)).toEqual(["Now listed: Ridge, Being Held, 9 km away"]);
+  const down: Situation = { ...quiet, level: "unknown", gaps: { evacuations: "unavailable" } };
+  expect(changes(down, quiet)).toEqual(["Official records can be checked again: No wildfire order or alert found"]);
+  expect(report(beside, { ...beside, fires: [], gaps: { fires: "unavailable" } })).toEqual(["The wildfire records could not be checked"]);
+});
+
+test("evacuation areas are compared one by one, orders first", () => {
+  const alert = { ...evac, status: "Alert" }, far = { ...alert, ref: "evac:3", issuer: "Border District", km: 30 };
+  expect(changes(base, beside)).toEqual(["New: evacuation order from Drill District, 8 km away"]);
+  expect(changes({ ...beside, evacuations: [alert] }, { ...beside, evacuations: [far, evac] })).toEqual([
+    "An evacuation alert became an order: Drill District, 8 km away", "New: evacuation alert from Border District, 30 km away"]);
+  expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 2 }] })).toEqual(["Closer: evacuation order from Drill District, 2 km away, was 8 km"]);
+  expect(changes(beside, { ...beside, evacuations: [{ ...evac, km: 7.8 }] })).toEqual([]);
+  expect(changes(beside, { ...order, evacuations: [{ ...evac, km: 0 }] })).toEqual(["Now inside an evacuation order"]);
+  expect(changes({ ...order, evacuations: [ordered, evac] }, beside)).toEqual(["No longer inside a mapped evacuation area; one is still nearby"]);
+  expect(changes(beside, base)).toEqual([
+    "No longer beside a mapped evacuation area", "No longer listed within 50 km: evacuation order from Drill District"]);
+});
+
+test("a fire that came closer is news, unless the two distances were measured differently", () => {
+  const near = { ...base, fires: [{ ...fire, km: 3 }] };
+  expect(changes(base, near)).toEqual(["Closer: Ridge, 3 km away, was 9 km"]);
+  expect(changes(near, base)).toEqual([]);
+  expect(changes({ ...base, gaps: { perimeters: "unavailable" } }, near)).toEqual([]);
+});
+
+test("only what both checks covered is compared", () => {
+  const far = { ...fire, ref: "fire:2", name: "Far", km: 120 };
+  expect(changes({ ...base, radius_km: 150, fires: [fire, far] }, base)).toEqual([]);
+  expect(changes({ ...base, radius_km: 15 }, { ...base, fires: [fire, { ...far, km: 40 }] })).toEqual([]);
 });
 
 test("official status comes before the model's words, and the checklist can be ticked", async () => {
@@ -163,6 +204,35 @@ test("the official line does not wait for the model, and is said once", async ()
   expect(follows(headline, words)).toBe(true);
   expect(screen.queryByText(/You do not need to wait/)).toBeNull();
   expect(screen.queryByRole("list", { name: "Progress" })).toBeNull();
+});
+
+test("a place that could not be checked again is said in the server's words, above the answer", async () => {
+  const text = "FireLens cannot check official records for 1 Main St right now.";
+  events = [{ type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text } }, { ...answer, situation: null, text: "It is 9 ha." }];
+  render(<App />);
+  submit("How big is it?");
+  const words = await screen.findByText("It is 9 ha.");
+  const card = screen.getByRole("region", { name: "Not checked" });
+  expect(card.textContent).toContain(text);
+  expect(screen.getByRole("heading", { name: "Check EmergencyInfoBC." })).toBeTruthy();
+  expect(card.querySelector("a")!.getAttribute("href")).toContain("emergencyinfobc");
+  expect(follows(card, words)).toBe(true);
+});
+
+test("a place that could not be checked again is brought into view when the server says so", async () => {
+  let send!: (e: object) => void;
+  live = new ReadableStream({ start(c) { send = (e) => c.enqueue(new TextEncoder().encode(sse(e))); } });
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  try {
+    render(<App />);
+    submit("How big is it?");
+    await screen.findByText("Reading your question");
+    scrolled.mockClear();
+    send({ type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text: "Not this one." } });
+    await screen.findByText("Not this one.");
+    expect(scrolled).toHaveBeenCalled();
+  } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
 });
 
 test("a place outside any order gets no plate and no promise", async () => {
@@ -282,4 +352,85 @@ test("drop a pin says where to click until it is cancelled or used", async () =>
   fireEvent.click(screen.getByText("drop pin"));
   expect(note()).toBeNull();
   expect(await screen.findByRole("heading", { name: base.headline })).toBeTruthy();
+});
+
+const keep = (seen: Situation) => localStorage.setItem("firelens.saved.v1", JSON.stringify([{ source: "drill", seen }]));
+/** Answers one path differently; `null` is a server that fails, a promise one that has not answered yet. */
+const answering = (path: string, reply: () => object | null | Promise<never>) => {
+  const others = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (p: string, init?: RequestInit) => {
+    if (p !== path) return others(p, init);
+    const body = await reply();
+    return body ? Response.json(body) : Response.json({ detail: "Down." }, { status: 503 });
+  }));
+};
+const row = () => screen.getByRole("list", { name: "Saved places" }).textContent;
+
+test("a saved place says no change only once it has been checked", async () => {
+  keep(base);
+  let check: object | null | Promise<never> = new Promise<never>(() => {});
+  answering("/api/situation", () => check);
+  render(<App />);
+  await screen.findByText(/fires are invented/);
+  expect(row()).toBe("KelownaChecking");
+  cleanup();
+  check = null;
+  render(<App />);
+  await screen.findByText("Could not be checked");
+  expect(row()).not.toContain("No change");
+  check = base; // opening it looks again
+  fireEvent.click(screen.getByRole("button", { name: /^Kelowna/ }));
+  expect(await screen.findByText(/^No change since/)).toBeTruthy();
+});
+
+test("a saved place is not unchanged when the map, and so every check, failed", async () => {
+  keep(base);
+  answering("/api/map", () => null);
+  render(<App />);
+  expect(await screen.findByText("Could not be checked")).toBeTruthy();
+});
+
+test("a later failure takes back no change, and keeps a change already found", async () => {
+  for (const [now, before, after] of [[base, /^No change since/, /^Could not be checked$/], [order, /^Now inside/, /^Now inside/]] as const) {
+    keep(base);
+    let down = false;
+    answering("/api/situation", () => (down ? null : now));
+    answering("/api/map", () => (down ? null : map));
+    render(<App />);
+    await screen.findByText(before);
+    down = true;
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByText(after)).toBeTruthy();
+    cleanup();
+  }
+});
+
+test("a saved place says which records its check went without", async () => {
+  keep(base);
+  place = { ...base, fires: [], level: "evacuation_nearby", evacuations: [evac], gaps: { fires: "unavailable" } };
+  render(<App />);
+  expect((await screen.findByText(/^New: evacuation order/)).textContent).toBe("New: evacuation order from Drill District, 8 km away, and 1 more");
+  fireEvent.click(screen.getByRole("button", { name: /^Kelowna/ })); // seen now, but still not checked in full
+  expect(await screen.findByText("The wildfire records could not be checked")).toBeTruthy();
+});
+
+test("a place saved from a wider search is compared at the usual distance from then on", async () => {
+  keep({ ...base, radius_km: 150, fires: [fire, { ...fire, ref: "fire:2", name: "Far", km: 120 }] });
+  render(<App />);
+  expect(await screen.findByText(/^No change since/)).toBeTruthy();
+  await waitFor(() => expect(loadSaved()[0]!.seen).toEqual(base));
+});
+
+test("records that could not be read are said on the map page", () => {
+  const layer = { state: "ok" as const, count: 1 };
+  const data = { ...map, features: [], layers: { fires: layer, perimeters: layer, evacuations: { ...layer, unread: 2 } } };
+  render(<Gaps data={data} />);
+  expect(screen.getByRole("alert").textContent).toBe("2 evacuation record(s) could not be read and are not shown.");
+  cleanup();
+  render(<Counts data={data} error="" onShow={() => {}} />); // one of the two may be an order, so there is no zero to show
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Unknown Evacuation orders" }).disabled).toBe(true);
+  expect(screen.getByRole("button", { name: "0 Fires, 0 out of control" })).toBeTruthy();
+  cleanup();
+  render(<Gaps data={{ ...data, layers: { ...data.layers, evacuations: layer } }} />);
+  expect(screen.queryByRole("alert")).toBeNull();
 });

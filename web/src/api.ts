@@ -10,6 +10,7 @@ export type Situation = {
   place: Place; level: Level; headline: string; notices: string[]; radius_km: number; as_of: string; as_of_text: string;
   status: string; act: string; covering: string; nearest: string; // the headline in parts; `covering` is empty outside an order or alert
   fires: Near[]; evacuations: Near[];
+  gaps?: Partial<Record<keyof MapData["layers"], "unavailable" | "unreadable">>; // not in places saved before it was sent
 };
 export type Step = { id: string; text: string; when: "now" | "next" | "prepare"; link: string };
 export type Hop = { tier: string; model: string; why: string; ms: number; usd: number; usd_estimated: boolean; error: string | null };
@@ -20,6 +21,7 @@ export type Ui =
   | { type: "message"; place: string; text: string }
   | { type: "watch"; situation: Situation }
   | { type: "source"; topic: string; text: string; link: string }
+  | { type: "unchecked"; status: string; act: string; text: string } // places from earlier turns that could not be checked again
   | { type: "build"; text: string };
 export type Answer = {
   type: "answer"; lead: string | null; text: string; cited: string[]; follow_ups: string[]; situation: Situation | null;
@@ -32,7 +34,7 @@ export type FeatureProps = {
 };
 export type MapData = {
   source: string; taken_at: string; taken_at_text: string;
-  layers: Record<"fires" | "perimeters" | "evacuations", { state: "ok" | "stale" | "unavailable"; count: number }>;
+  layers: Record<"fires" | "perimeters" | "evacuations", { state: "ok" | "stale" | "unavailable"; count: number; unread?: number }>;
   features: GeoJSON.Feature<GeoJSON.Geometry, FeatureProps>[];
 };
 export type Health = { source: string; ai: boolean; boards: boolean }; // `boards`: this server has the database they need

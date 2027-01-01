@@ -18,6 +18,7 @@ from .situation import Level, Situation
 
 BC = ZoneInfo("America/Vancouver")
 EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/"
+CHECK = "Check EmergencyInfoBC."
 WILDFIRE_MAP = "https://wildfiresituation.nrs.gov.bc.ca/map"
 PREPARED = "https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc/know-your-hazards/wildfires"
 
@@ -61,26 +62,45 @@ def headline(s: Situation) -> str:
     return {
         Level.UNKNOWN: f"FireLens cannot check official records for {at} right now. Check EmergencyInfoBC directly.",
         Level.EVAC_NEARBY: f"There is a wildfire evacuation order or alert near {at}, but the mapped area does not include that point.",
-        Level.FIRE_NEARBY: f"There are wildfire records near {at}. No mapped evacuation area includes that point.",
+        Level.FIRE_NEARBY: f"There are wildfire records near {at}. No mapped wildfire evacuation area includes that point.",
         Level.NOTHING_FOUND: f"No active wildfire records were found within {s.radius_km:.0f} km of {at}.",
     }[s.level]
 
 
+def unchecked(places: list[str]) -> dict[str, str]:
+    """For places asked about earlier that cannot be located now. In the same parts as `brief`."""
+    return _not_checked(f"FireLens cannot check official records for {_listed(places)} right now. An order or alert there would not show here.")
+
+
+def no_longer_checked(places: list[str]) -> dict[str, str]:
+    return _not_checked(
+        f"FireLens keeps checking the places you asked about most recently. It no longer checks {_listed(places)}, so an order "
+        "or alert there would not show here. Ask about a place again to check it."
+    )
+
+
+def _not_checked(text: str) -> dict[str, str]:
+    return {"status": "Not checked", "act": CHECK, "text": text}
+
+
+def _listed(names: list[str]) -> str:
+    return "; ".join(names)  # an address has commas of its own
+
+
 def brief(s: Situation) -> dict[str, str]:
     """The headline in parts: the status, what it means, whose area it is, the nearest fire."""
-    evacuations, fires = (s.snapshot.layers[x].state for x in (Layer.EVACUATIONS, Layer.FIRES))
-    unknown = "Order or alert unknown" if evacuations is LayerState.UNAVAILABLE else "Fire records unavailable"
+    unknown = "Order or alert unknown" if s.evacuations_unknown else "Fire records unavailable"
     status, act = {
         Level.ORDER: ("Evacuation order", "Leave now."),
         Level.ALERT: ("Evacuation alert", "Be ready to leave on short notice."),
-        Level.UNKNOWN: (unknown, "Check EmergencyInfoBC."),
+        Level.UNKNOWN: (unknown, CHECK),
         Level.EVAC_NEARBY: ("Evacuation area nearby", ""),
         Level.FIRE_NEARBY: ("Fire nearby", ""),
-        Level.NOTHING_FOUND: ("No order or alert found", ""),
+        Level.NOTHING_FOUND: ("No wildfire order or alert found", ""),
     }[s.level]
     if s.fires:
         nearest = f"{s.fires[0].record.name}, {km(s.fires[0].km)}"
-    elif fires is LayerState.UNAVAILABLE:
+    elif s.snapshot.layers[Layer.FIRES].state is LayerState.UNAVAILABLE:
         nearest = "Fires could not be checked"
     else:
         nearest = f"No fire found within {s.radius_km:.0f} km"
@@ -103,6 +123,7 @@ def notices(s: Situation) -> list[str]:
     if not s.place.exact:
         out.append(f"Checked from the centre of {s.place.label}, not your exact spot.")
     if s.level not in (Level.ORDER, Level.ALERT):
+        out.append("Only wildfire orders and alerts are checked. For floods, landslides and other hazards, check EmergencyInfoBC.")
         out.append("Official records can lag. This is not a statement that anywhere is safe.")
     return out
 

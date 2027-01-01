@@ -43,7 +43,7 @@ from .places import PlaceNotFound, Places
 from .serving import Headers, TurnStream, client_address, packed, unpacked
 from .settings import Settings
 from .situation import Situation, assess
-from .tools import situation_json
+from .tools import PIN, situation_json
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -94,7 +94,7 @@ def map_json(s: Snapshot) -> dict[str, Any]:
         "source": s.source,
         "taken_at": s.taken_at.isoformat(),
         "taken_at_text": advice.when(s.taken_at),
-        "layers": {k.value: {"state": v.state.value, "count": len(v.records)} for k, v in s.layers.items()},
+        "layers": {k.value: {"state": v.state.value, "count": len(v.records), "unread": v.skipped} for k, v in s.layers.items()},
         "features": [feature(r) for layer in Layer for r in s.records(layer)],
     }
 
@@ -205,7 +205,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         current = unpacked(claim.state if claim else None)
         named = {p.label.strip().lower(): Place(**p.model_dump()) for p in body.saved}
         if body.pin:
-            named["pin"] = Place(**{**body.pin.model_dump(), "label": "your pin"})
+            named["pin"] = Place(**{**body.pin.model_dump(), "label": PIN})
 
         async def stream() -> AsyncGenerator[str, None]:
             snapshot = await store.get()
