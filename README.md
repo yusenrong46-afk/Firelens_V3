@@ -123,6 +123,11 @@ Live runs save full transcripts, the exact models, prompt and commit, and stop a
 Limits: the same author wrote the cases and the code, holdout cases are public, and the graders check outcomes,
 not tone. Human review of transcripts is still needed.
 
+**Planted bugs.** To measure what finds bugs in FireLens, [`evals/bugs.py`](evals/bugs.py) holds six with known answers, and six
+more are held out. `python -m evals.run --bug small-radius` turns one on, for that run only: it edits functions in memory, and the
+server has no switch for it. [`evals/checks.py`](evals/checks.py) judges a conversation against the records with code alone,
+and a failure counts only if it replays. On clean code it raises no false alarm on the worked solutions or the no-AI answers.
+
 ## Data
 
 Wildfires, perimeters, evacuation orders and alerts, and the provincial boundary: Province of British Columbia,

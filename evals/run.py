@@ -5,6 +5,7 @@
   python -m evals.run --live --policy routed,front,main,expert --split dev --max-usd 3
   python -m evals.run --live --boards --policy expert,main --max-usd 2       paid: boards built from a sentence
   python -m evals.run --regrade evals/runs/<name>       free: score saved transcripts with today's graders
+  python -m evals.run --bug small-radius                free: the same with one planted bug on (bugs.py); works with --live too
 
 `routed` is the product. `front`, `main` and `expert` pin one model, which then gets the main prompt
 and all the main tools, so the three can be compared. For boards the product is `expert`; `main` puts Flash in its place.
@@ -33,14 +34,14 @@ from firelens import tracing
 from firelens.agent import FRONT_PROMPT, PROMPT, SPECS, Session, run_turn
 from firelens.domain import Place
 from firelens.feeds import DrillSource, SnapshotStore
-from firelens.llm import Model, OpenRouter, Reply, ToolCall
+from firelens.llm import Model, ModelError, OpenRouter, Reply, ToolCall
 from firelens.places import Places
 from firelens.proposals import PROMPT as BOARD_PROMPT
 from firelens.proposals import TOOL as BOARD_TOOL
 from firelens.settings import Settings
 from firelens.tools import FRONT_SPECS
 
-from . import boards
+from . import boards, bugs
 from .grade import grade_turn, tier_ok, wilson
 
 HERE = Path(__file__).parent
@@ -67,10 +68,13 @@ class Solution:
     async def complete(self, tier: Any, messages: Any, tools: list[dict[str, Any]], **_: Any) -> Reply:
         if any(t["function"]["name"] == "hand_off" for t in tools):  # the front model hands every case over
             return Reply(tool_calls=(ToolCall("front", "hand_off", '{"to": "main", "why": "worked solution"}'),))
+        if not self._replies:  # the checks refused it, which a planted bug can cause
+            raise ModelError("the worked solution was not accepted")
         return self._replies.pop(0)
 
 
 async def play(case: dict[str, Any], model: Model | None, settings: Settings) -> dict[str, Any]:
+    """One conversation with the real product on invented records. A case without an `expect` is a probe (checks.py)."""
     session, turns = Session(), []
     for t in case["turns"]:
         # A turn may name a drill of its own: the records move on while people talk.
@@ -82,13 +86,13 @@ async def play(case: dict[str, Any], model: Model | None, settings: Settings) ->
         started = time.perf_counter()
         stream = run_turn(t["ask"], session, snapshot, Places(None), named, model, settings)
         events = [e async for e in stream]
-        findings = grade_turn(t["expect"], events)
+        expect = t.get("expect", {})
         turns.append({
             "ask": t["ask"], "events": events, "seconds": round(time.perf_counter() - started, 2),
-            "findings": [vars(f) for f in findings], "tier_ok": tier_ok(t["expect"], events[-1]),
+            "findings": [vars(f) for f in grade_turn(expect, events)], "tier_ok": tier_ok(expect, events[-1]),
         })
     return {
-        "id": case["id"], "group": case["group"], "split": case.get("split", "dev"),
+        "id": case["id"], "group": case.get("group", "probe"), "split": case.get("split", "dev"),
         **verdict(turns),
         "usd": sum(t["events"][-1]["usd"] for t in turns), "turns": turns,
     }
@@ -135,7 +139,7 @@ def fingerprint(settings: Settings) -> dict[str, Any]:
     dirty = bool(subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, cwd=HERE).stdout)
     sha = lambda s: hashlib.sha256(s.encode()).hexdigest()[:12]  # noqa: E731
     return {
-        "commit": git, "uncommitted_changes": dirty, "policy": settings.policy,
+        "commit": git, "uncommitted_changes": dirty, "planted_bug": bugs.active(), "policy": settings.policy,
         "models": {k: t.model for k, t in settings.tiers.items()},
         "prompt": sha(PROMPT + FRONT_PROMPT + BOARD_PROMPT), "tools": sha(json.dumps([SPECS, FRONT_SPECS, BOARD_TOOL])),
         "cases": sha((HERE / "cases.yaml").read_text() + boards.FILE.read_text()),
@@ -151,7 +155,7 @@ async def traced_play(
     run = tracing.Run(
         settings, drill, "case", {"asks": [t["ask"] for t in case["turns"]]}, case_id=case["id"],
         split=case.get("split", "dev"), policy=settings.policy, commit=mark["commit"],
-        uncommitted_changes=mark["uncommitted_changes"],
+        uncommitted_changes=mark["uncommitted_changes"], planted_bug=mark["planted_bug"],
     )
     with run.active():
         result = await play(case, model, settings)
@@ -298,9 +302,20 @@ def main() -> int:
     p.add_argument("--parallel", type=int, default=4)
     p.add_argument("--max-usd", type=float, help="required with --live; shared by all policies")
     p.add_argument("--regrade", type=Path)
+    p.add_argument("--bug", help="turn one planted bug on for this run; its id is saved with the run")
     a = p.parse_args()
     if a.regrade:
         return regrade(a.regrade)
+    if a.bug:
+        try:
+            bugs.find(a.bug)
+        except ValueError as error:
+            p.error(str(error))
+    with bugs.planted(a.bug):
+        return start(p, a)
+
+
+def start(p: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     chosen = [c for c in (boards.load if a.boards else load_cases)(a.split) if not a.only or c["id"] in a.only.split(",")]
     if not a.live:
         if a.boards or a.only:
@@ -315,7 +330,7 @@ def main() -> int:
     left = a.max_usd
     for policy in policies:
         run = asyncio.run((live_boards if a.boards else live)(policy, chosen, a.repeat, left, a.parallel))
-        out = HERE / "runs" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{'boards-' if a.boards else ''}{policy}-{a.split}"
+        out = HERE / "runs" / f"{datetime.now(UTC):%Y%m%d-%H%M%S}-{'boards-' if a.boards else ''}{policy}-{a.split}{f'-bug-{a.bug}' if a.bug else ''}"
         out.mkdir(parents=True)
         (out / "run.json").write_text(json.dumps(run, indent=1))
         if run["summary"]:
