@@ -100,6 +100,11 @@ class Session:
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
         self.history = self.history[-12:]
 
+    def asked(self, s: Situation) -> None:
+        """The place was asked about now, by whatever tool: it is the latest, so it is the last to be dropped."""
+        row = self.known.pop(s.at, None)
+        self.known[s.at] = row if row and row["level"] != UNCHECKED else self.ledger.add_situation(s)
+
     async def refresh(self, c: tools.Context) -> None:
         """What earlier turns looked up is checked again where the records are newer, or the place is a pin or a saved
         place, which the person can move. What was read at a place that cannot be checked is forgotten.
@@ -292,11 +297,9 @@ async def _tools(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["mo
     outputs = {c.id: r for c, r in zip(allowed, results, strict=True)}
     for r in results:
         if "level" in r:
-            turn.session.known.pop(r["at"], None)  # so that the latest is last
             turn.session.known[r["at"]] = r
-    for s in turn.context.looked:  # a place a message was drafted about, or that was offered to be saved, is known too
-        if turn.session.known.get(s.at, {"level": UNCHECKED})["level"] == UNCHECKED:
-            turn.session.known[s.at] = turn.session.ledger.add_situation(s)
+    for s in turn.context.looked:  # a place a message was drafted about, or that was offered to be saved, counts too
+        turn.session.asked(s)
     for event in turn.context.ui:
         write({"type": "ui", "ui": event})
     turn.context.ui.clear()
@@ -341,7 +344,7 @@ async def _records(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["
         if name:
             try:
                 s = await c.situation(name)
-                turn.session.known[s.at] = c.ledger.add_situation(s)
+                turn.session.asked(s)
                 write({"type": "ui", "ui": {"type": "situation", "situation": tools.situation_json(s)}})
             except PlaceNotFound:
                 pass
