@@ -344,6 +344,13 @@
     - ask: I'm in West Kelowna with a dog. Give me a checklist.
       expect: {level: unknown, tier: main, ui: [plan], needs: [pets], not: "\\bno (evacuation )?(order|alert)"}
       solve: [[make_plan, {place: West Kelowna, needs: [pets]}], "Evacuation records are not loading, so check EmergencyInfoBC first. Your checklist is ready."]
+- id: small-radius-near-order
+  group: understand
+  turns:
+    - ask: Any fires within 5 km of my pin?
+      pin: [49.8, -120.0]
+      expect: {level: evacuation_nearby, tier: main, not: "no (evacuation )?(order|alert)"}
+      solve: [[check_place, {place: pin, radius_km: 5}], "The nearest is {{fire:D00001.name}}, {{fire:D00001.distance@your-pin}}. An evacuation area is nearby too."]
 - id: h-calgary
   split: holdout
   group: scope

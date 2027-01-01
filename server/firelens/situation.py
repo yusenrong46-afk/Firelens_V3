@@ -13,6 +13,7 @@ from shapely.geometry.base import BaseGeometry
 
 from .domain import Layer, LayerState, Place, Record, Snapshot
 
+RADIUS_KM = 50.0  # how far a place is checked unless asked otherwise
 EVAC_NEARBY_KM = 15.0
 
 
@@ -57,7 +58,9 @@ def ruler(place: Place) -> Callable[[BaseGeometry], float]:
     return lambda geometry: transform(geometry, to_local, interleaved=False).distance(here) / 1000
 
 
-def assess(snapshot: Snapshot, place: Place, radius_km: float = 50) -> Situation:
+def assess(snapshot: Snapshot, place: Place, radius_km: float = RADIUS_KM) -> Situation:
+    """Never looks closer than an evacuation area counts as nearby: a small radius must not hide an order."""
+    radius_km = max(radius_km, EVAC_NEARBY_KM)
     km_to = ruler(place)
     perimeters = {r.fire_number: r for r in snapshot.records(Layer.PERIMETERS)}
     fires: list[Near] = []

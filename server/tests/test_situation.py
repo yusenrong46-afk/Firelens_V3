@@ -64,6 +64,19 @@ def test_expected_levels(drill, place: str, level: Level) -> None:
     assert assess(drill, KNOWN[place]).level is level
 
 
+def test_a_small_radius_never_hides_a_nearby_evacuation_area(drill) -> None:
+    rng, near = random.Random(3), 0
+    for _ in range(300):
+        pin = Place("pin", rng.uniform(49.5, 50.1), rng.uniform(-120.3, -119.2), True)
+        usual, close = assess(drill, pin), assess(drill, pin, 5)
+        if usual.level in (Level.ORDER, Level.ALERT, Level.EVAC_NEARBY):
+            near += 1
+            assert close.level is usual.level and close.evacuations
+        assert f"within {close.radius_km:.0f} km" in advice.headline(replace(close, level=Level.NOTHING_FOUND))
+        assert close.radius_km == 15
+    assert near > 50
+
+
 def test_missing_evacuation_layer_is_unknown_never_clear() -> None:
     down = load("drill-evac-down")
     for place in KNOWN.values():

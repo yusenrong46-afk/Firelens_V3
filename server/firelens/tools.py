@@ -19,7 +19,7 @@ from .domain import Layer, Place, Snapshot
 from .guidance import Library, Passage, parse
 from .ledger import Ledger
 from .places import PlaceNotFound, Places
-from .situation import URGENT, Level, Situation, assess
+from .situation import RADIUS_KM, URGENT, Level, Situation, assess
 
 
 class Args(BaseModel):
@@ -33,7 +33,7 @@ class CheckPlace(Args):
     """Check official fires and evacuation areas around one place. Start here for any question about somewhere specific. Call once per place; places can be checked in parallel."""
 
     place: str = Field(description=PLACE, min_length=1, max_length=120)
-    radius_km: float = Field(50, ge=5, le=200)
+    radius_km: float = Field(RADIUS_KM, ge=5, le=200, description="The nearest 15 km are always checked.")
 
 
 class FindFires(Args):
@@ -98,7 +98,7 @@ class Context:
             return []
         return ["Records were found near the place and the answer uses none of them. Use a slot for at least one."]
 
-    async def situation(self, place: str, radius_km: float = 50) -> Situation:
+    async def situation(self, place: str, radius_km: float = RADIUS_KM) -> Situation:
         found = self.named.get(place.strip().lower()) or await self.places.resolve(place)
         s = assess(self.snapshot, found, radius_km)
         order = ["inside_order", "inside_alert", "unknown"]
