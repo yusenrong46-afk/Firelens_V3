@@ -91,6 +91,7 @@ class Context:
     ui: list[dict[str, Any]] = field(default_factory=list)
     looked: list[Situation] = field(default_factory=list)  # places looked up this turn
     changed: list[Situation] = field(default_factory=list)  # places from earlier turns, newly in an order or alert, or unknown
+    unchecked: list[dict[str, str]] = field(default_factory=list)  # advice.py's words on earlier places it could not check
     nearby: set[str] = field(default_factory=set)  # what check_place found where no order or alert applies
 
     @property

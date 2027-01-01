@@ -21,6 +21,7 @@ export type Ui =
   | { type: "message"; place: string; text: string }
   | { type: "watch"; situation: Situation }
   | { type: "source"; topic: string; text: string; link: string }
+  | { type: "unchecked"; status: string; act: string; text: string } // places from earlier turns that could not be checked again
   | { type: "build"; text: string };
 export type Answer = {
   type: "answer"; lead: string | null; text: string; cited: string[]; follow_ups: string[]; situation: Situation | null;

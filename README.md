@@ -60,6 +60,7 @@ now, goes to Mistral 5 Flash, which has the eight tools. If Flash is down, or tw
   makes the places near it "unknown", and a saved place reads "no change" only after it was checked.
 - **Facts do not outlive their records.** When the records are newer, or the pin has moved, what an earlier turn looked up is read again.
   A place that is now in an order or alert, or unknown, is shown before any model runs, whatever is asked next.
+  So is one that can no longer be checked: an address that cannot be located again, or a place beyond the last 20.
 
 | Module | Owns |
 |---|---|
