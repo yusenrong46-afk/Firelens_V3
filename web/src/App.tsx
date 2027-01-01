@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ask, checkPlace, getHealth, getMap, type Health, type MapData, type Place, type Situation,
+  ask, checkPlace, getHealth, getMap, getSuggestions, type Have, type Health, type MapData, type Place, type Situation,
 } from "./api";
 import { Counts, Gaps, SavedPlaces, TurnView, type Turn } from "./cards";
 import { Icon } from "./icons";
@@ -29,6 +29,17 @@ const usePhone = () => useSyncExternalStore((changed) => {
   query?.addEventListener("change", changed);
   return () => query?.removeEventListener("change", changed);
 }, () => phoneQuery()?.matches ?? false);
+
+const same = (a: Place, b: Place) => a.label === b.label && a.lat === b.lat && a.lon === b.lon;
+/** What has been made for a place in this conversation, so that it is not suggested again. */
+function made(turns: Turn[], place: Place, saved: boolean): Have[] {
+  const ui = turns.filter((t) => t.places.some((s) => same(s.place, place))).flatMap((t) => [...t.ui, ...t.made]);
+  const has = (type: "plan" | "message") => ui.some((u) => u.type === type && u.place === place.label);
+  return [
+    ...(["plan", "message"] as const).filter(has),
+    ...(saved || ui.some((u) => u.type === "watch" && u.situation.place.label === place.label) ? ["save" as const] : []),
+  ];
+}
 
 export function App() {
   const phone = usePhone();
@@ -104,9 +115,27 @@ export function App() {
     setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...change(t) } : t)));
   const open = (question: string | null): number => {
     const id = nextId.current++;
-    setTurns((all) => [...all, { id, question, work: [], places: [], ui: [], made: [], answer: null, error: null }]);
+    setTurns((all) => [...all, { id, question, work: [], places: [], ui: [], made: [], suggestions: [], answer: null, error: null }]);
     return id;
   };
+
+  /** Under its own name, or under the one a pin was given. */
+  const isSaved = (place: Place) => places.some((p) => p.label === place.label || (p.lat === place.lat && p.lon === place.lon));
+
+  // Once an answer or a check is on screen, what to do next is asked for. It never holds the answer up, and a
+  // failure shows nothing: the status, the answer and the buttons stand without it.
+  const settled = !!last?.places.length && (!!last.answer || last.question === null);
+  useEffect(() => {
+    if (!settled || !last) return;
+    const [about] = last.places as [Situation];
+    const others = new Map<string, Situation>(); // as each was last seen: a pin moves, and keeps its name
+    for (const s of turns.flatMap((t) => t.places)) if (s.place.label !== about.place.label) others.set(s.place.label, s);
+    const points = [about, ...[...others.values()].reverse().sort((a, b) => rank(a) - rank(b))].slice(0, 10).map((s) => s.place);
+    getSuggestions({ points, radius_km: about.radius_km, question: last.question ?? "", have: made(turns, about.place, isSaved(about.place)) })
+      // The records may have moved on since. Only an order is shown beside a status it does not match.
+      .then(({ level, suggestions }) => { if (level === about.level || level === "inside_order") patch(last.id, () => ({ suggestions })); })
+      .catch(() => {});
+  }, [last?.id, settled]);
 
   const read = () => { setBig(false); setPicking(false); }; // back from the map to the talk
   const check = async (point: Place) => {
@@ -199,7 +228,6 @@ export function App() {
   const home = turns.length === 0;
   const off = !!health && !health.ai;
   const boards = !!health?.boards; // offered once the server says it has them
-  const labels = places.map((p) => p.label);
   const mine = (
     <SavedPlaces saved={saved.filter((s) => s.source === (data?.source ?? s.source))} news={news} title={!home}
       onOpen={(place, now) => (now ? markSeen(place.label, now) : void check(place))}
@@ -249,7 +277,7 @@ export function App() {
           {data ? <Gaps data={data} /> : mapError && <p className="gap" role="alert">{mapError}</p>}
           {turns.map((t, i) => (
             <TurnView key={t.id} ref={i === turns.length - 1 ? latest : undefined} turn={t} earlier={turns.slice(0, i)} data={data} phone={phone}
-              followUps={i === turns.length - 1 && !busy} savedLabels={labels} onSave={save} onAsk={submit}
+              newest={i === turns.length - 1} followUps={i === turns.length - 1 && !busy} isSaved={isSaved} onSave={save} onAsk={submit}
               onShow={(s) => { lookAt(s); setBig(true); }}
               onResult={(ui) => patch(t.id, (x) => ({ made: [...x.made, ui] }))} />
           ))}

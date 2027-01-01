@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
-
 SELECTORS = ("fixed", "flash", "team")  # the arms of suggest.py
 
 

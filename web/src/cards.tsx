@@ -1,7 +1,9 @@
 /** What the map page shows about a turn, a place and the province. The official words come from the server. */
 
 import { Fragment, useEffect, useRef, useState, type Ref } from "react";
-import { getPlan, type Answer, type Hop, type MapData, type Near, type Place, type Situation, type Step, type Ui } from "./api";
+import {
+  getPlan, type Answer, type Hop, type MapData, type Near, type Place, type Situation, type Step, type Suggestion, type Ui,
+} from "./api";
 import { Icon } from "./icons";
 import type { News, Saved } from "./saved";
 import { EMERGENCY_INFO, Plate, SIGN } from "./ui";
@@ -10,6 +12,7 @@ export type Work = { tool: string; place: string; done: boolean };
 export type Turn = {
   id: number; question: string | null; work: Work[]; places: Situation[]; answer: Answer | null; error: string | null;
   ui: Ui[]; made: Ui[]; // what the assistant made, and what the buttons under a place made
+  suggestions: Suggestion[]; // they arrive after the rest
 };
 
 const OUT = { target: "_blank", rel: "noreferrer" };
@@ -252,8 +255,8 @@ function Message({ text, phone }: { text: string; phone: boolean }) {
 }
 
 /** Something a tool or a button made. `about` is the place already named above it. */
-function Extra({ ui, about, hidden, phone, onSave, savedLabels }: {
-  ui: Ui; about: string | undefined; hidden: boolean; phone: boolean; onSave: (s: Situation) => void; savedLabels: string[];
+function Extra({ ui, about, hidden, phone, onSave, isSaved }: {
+  ui: Ui; about: string | undefined; hidden: boolean; phone: boolean; onSave: (s: Situation) => void; isSaved: (place: Place) => boolean;
 }) {
   const card = (look = "") => ({ className: `extra ${ui.type}${look}`, tabIndex: -1, hidden });
   if (ui.type === "plan") return (
@@ -265,7 +268,7 @@ function Extra({ ui, about, hidden, phone, onSave, savedLabels }: {
   if (ui.type === "message") return <section {...card(" card")}><h3>Message about {ui.place}</h3><Message text={ui.text} phone={phone} /></section>;
   if (ui.type === "build") return <section {...card()}><a className="button primary" href="/boards"><Icon name="building" size={19} />Build a board</a></section>;
   if (ui.type === "watch") {
-    const { label } = ui.situation.place, saved = savedLabels.includes(label);
+    const { label } = ui.situation.place, saved = isSaved(ui.situation.place);
     return (
       <section {...card(" card")}>
         <h2>Save {label}?</h2>
@@ -281,6 +284,13 @@ function Extra({ ui, about, hidden, phone, onSave, savedLabels }: {
 const NEEDS = [["pets", "Pets"], ["livestock", "Livestock"], ["children", "Children"], ["mobility", "Mobility help"],
   ["medical", "Medical needs"], ["no_vehicle", "No vehicle"]] as const;
 
+/** A checklist or a message, straight from records. */
+async function make(kind: "plan" | "message", place: Place, needs: string[]): Promise<Ui> {
+  const r = await getPlan(place, needs);
+  return kind === "plan" ? { type: "plan", place: place.label, level: r.level, steps: r.steps }
+    : { type: "message", place: place.label, text: r.message };
+}
+
 /** Act without the assistant: the same checklist and message, straight from records. */
 function Actions({ s, planned, saved, onSeePlan, onSave, onShow, onResult }: {
   s: Situation;
@@ -293,12 +303,10 @@ function Actions({ s, planned, saved, onSeePlan, onSave, onShow, onResult }: {
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
   const run = async (kind: "plan" | "message") => {
-    const place = s.place;
     try {
-      const r = await getPlan(place, needs);
+      const ui = await make(kind, s.place, needs);
       setOpen(false); setError("");
-      onResult(kind === "plan" ? { type: "plan", place: place.label, level: r.level, steps: r.steps }
-        : { type: "message", place: place.label, text: r.message });
+      onResult(ui);
     } catch (e) { setError((e as Error).message); }
   };
   return (
@@ -329,6 +337,37 @@ function Actions({ s, planned, saved, onSeePlan, onSave, onShow, onResult }: {
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
+  );
+}
+
+/** What FireLens offers unasked. Its words are fixed and code decides what fits; at most, a model chose which to show. */
+function Suggestions({ s, list, saved, onSave, onResult }: {
+  s: Situation; list: Suggestion[]; saved: boolean; onSave: (s: Situation) => void; onResult: (ui: Ui) => void;
+}) {
+  const [error, setError] = useState("");
+  const run = async (x: Suggestion) => {
+    if (x.action === "save") return onSave(s);
+    if (x.action !== "plan" && x.action !== "message") return;
+    try { const ui = await make(x.action, s.place, x.needs); setError(""); onResult(ui); } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <section className="next" aria-label="Next steps">
+      <h3>Next steps</h3>
+      <ul className="card rows">
+        {list.map((x, i) => (
+          <li key={x.id}>
+            {x.chosen_by === "model" && <p className="chosen">AI-chosen</p>}
+            <p className="text">{x.text}</p>
+            {x.why !== list[i - 1]?.why && <p className="soft">{x.why}</p>}
+            {x.action === "open" ? <a className="button" href={x.link} {...OUT}>{x.label}<Icon name="out" size={18} /></a>
+              : x.action === "call" ? <a className="button" href="tel:911"><Icon name="phone" size={18} />{x.label}</a>
+              : x.action === "save" ? <button disabled={saved} onClick={() => run(x)}><Icon name="bookmark" size={18} fill={saved} />{saved ? "Saved" : x.label}</button>
+              : <button onClick={() => run(x)}><Icon name={x.action === "plan" ? "list" : "message"} size={18} />{x.label}</button>}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
   );
 }
 
@@ -372,8 +411,8 @@ function Prose({ text }: { text: string }) {
     /^[-*] /.test(l) ? <p className="item" key={i}>{bold(l.slice(2))}</p> : <p key={i}>{bold(l)}</p>)}</>;
 }
 
-export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels, onSave, onShow, onResult, onAsk, ref }: {
-  turn: Turn; earlier: Turn[]; data: MapData | null; phone: boolean; followUps: boolean; savedLabels: string[];
+export function TurnView({ turn: t, earlier, data, phone, newest, followUps, isSaved, onSave, onShow, onResult, onAsk, ref }: {
+  turn: Turn; earlier: Turn[]; data: MapData | null; phone: boolean; newest: boolean; followUps: boolean; isSaved: (place: Place) => boolean;
   onSave: (s: Situation) => void; onShow: (s: Situation) => void; onResult: (ui: Ui) => void; onAsk: (question: string) => void;
   ref?: Ref<HTMLElement>;
 }) {
@@ -404,13 +443,14 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
   );
   const planIn = (list: Ui[]) => list.some((u) => u.type === "plan");
   const planned = planIn(t.made) ? "shown" : !planIn(t.ui) ? "none" : phone && !seen ? "hidden" : "shown";
-  const extra = { about: first?.place.label, phone, onSave, savedLabels };
+  const extra = { about: first?.place.label, phone, onSave, isSaved };
   // On a phone the buttons come right under a full status card, so that they are reachable without scrolling.
   const top = phone && !!first && !told(first);
+  const result = (ui: Ui) => { reveal.current = [made, ui.type]; onResult(ui); };
+  const offered = t.suggestions.filter((x) => !t.made.some((u) => u.type === x.action)); // what it made stands below instead
   const actions = first && !working && <>
-    <Actions s={first} planned={planned} saved={savedLabels.includes(first.place.label)}
-      onSeePlan={() => { reveal.current = [said, "plan"]; setSeen(true); }} onSave={onSave} onShow={onShow}
-      onResult={(ui) => { reveal.current = [made, ui.type]; onResult(ui); }} />
+    <Actions s={first} planned={planned} saved={isSaved(first.place)}
+      onSeePlan={() => { reveal.current = [said, "plan"]; setSeen(true); }} onSave={onSave} onShow={onShow} onResult={result} />
     <div className="extras" ref={made}>{t.made.map((u, k) => <Extra key={k} ui={u} hidden={false} {...extra} />)}</div>
   </>;
   return (
@@ -423,6 +463,9 @@ export function TurnView({ turn: t, earlier, data, phone, followUps, savedLabels
       )}
       {top && actions}
       {t.answer && <div className="answer"><Prose text={t.answer.text} /></div>}
+      {newest && first && offered.length > 0 && (
+        <Suggestions s={first} list={offered} saved={isSaved(first.place)} onSave={onSave} onResult={result} />
+      )}
       {!notesLast && notes}
       <div className="extras" ref={said}>
         {t.ui.map((u, k) => <Extra key={k} ui={u} hidden={u.type === "plan" && phone && !seen} {...extra} />)}

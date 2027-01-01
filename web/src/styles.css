@@ -118,6 +118,15 @@
 .app .needs p { font-size: 14px; font-weight: 600; color: var(--soft); }
 .app .needs > div { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.app .next h3 { margin: 0 0 8px 14px; }
+.app .next .rows { --inset: 16px; }
+.app .next li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 13px 16px 14px; }
+.app .next .text { font-weight: 550; line-height: 1.35; text-wrap: pretty; }
+.app .next .soft { font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+.app .next .chosen { padding: 2px 9px; border-radius: 10px; background: var(--fill); font-size: 12.5px; font-weight: 550; line-height: 1.4; color: var(--soft); }
+.app .next :is(button, .button) { margin-top: 6px; }
+.app .next .error { margin-top: 8px; }
+
 .app .extras { display: contents; }
 .app .extra:not([hidden]) { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; scroll-margin: 8px 0 40px; }
 .app .extra:focus:not(:focus-visible) { outline: none; }

@@ -284,7 +284,7 @@ def _grounded(x: Suggestion, s: Situation) -> Suggestion:
         loaded = min((v.retrieved_at for v in s.snapshot.layers.values() if v.retrieved_at), default=None)
         why = _missing(s, Layer) or f"Based on official wildfire records for {_spot(s)}, loaded {when(loaded)}."
     record = near.record if near else None
-    return replace(x, why=why, ref=record and record.ref, link=x.link or (record.url if record else PREPARED))
+    return replace(x, why=why, ref=record.ref if record else None, link=x.link or (record.url if record else PREPARED))
 
 
 def _missing(s: Situation, layers: Iterable[Layer]) -> str:

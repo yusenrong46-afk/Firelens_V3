@@ -26,6 +26,12 @@ export type Answer = {
   type: "answer"; lead: string | null; text: string; cited: string[]; follow_ups: string[]; situation: Situation | null;
   written_by: "model" | "records"; route: Hop[]; usd: number;
 };
+/** A next step offered unasked, in the server's fixed words. `why` is the record behind it. Nothing happens without a tap. */
+export type Suggestion = {
+  id: string; text: string; why: string; ref: string | null; link: string; label: string;
+  action: "open" | "call" | "plan" | "message" | "save"; needs: string[]; chosen_by: "code" | "model";
+};
+export type Have = "plan" | "message" | "save"; // done already for the place
 export type AskEvent = { type: "step"; tool: string; args: Record<string, unknown> } | { type: "ui"; ui: Ui } | Answer;
 export type FeatureProps = {
   ref: string; layer: "fires" | "perimeters" | "evacuations"; name: string; status: string; size: string | null;
@@ -109,6 +115,10 @@ export const getMap = () => request<MapData>("/api/map");
 export const checkPlace = (where: { place: string } | { point: Place }) => request<Situation>("/api/situation", where);
 export const getPlan = (point: Place, needs: string[]) =>
   request<{ steps: Step[]; message: string; level: Level }>("/api/plan", { point, needs });
+
+/** `points`: the place a turn is about, then the others in the conversation, as one of them may be under an order. */
+export const getSuggestions = (body: { points: Place[]; radius_km: number; question: string; have: Have[] }) =>
+  request<{ level: Level; suggestions: Suggestion[] }>("/api/suggestions", body);
 
 const board = (id: string) => `/api/boards/${encodeURIComponent(id)}`;
 export const createBoard = (title: string, ops: Op[]) => request<{ id: string; edit_token: string; version: number }>("/api/boards", { title, ops });

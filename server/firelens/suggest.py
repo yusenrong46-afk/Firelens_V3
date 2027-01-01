@@ -112,7 +112,7 @@ def _top(ids: Iterable[str], fits: list[Suggestion], room: int) -> list[Suggesti
 
 
 def _asked(s: Situation, question: str, rest: list[Suggestion], room: int) -> dict[str, Any]:
-    """All a model is told. A place is its name here: no coordinates, and nothing about saved places or boards."""
+    """All a model is told. A place is its name here: no coordinates, no list of saved places, nothing from a board."""
     return hide({
         "question": question, "place": s.place.label, "official_status": advice.brief(s)["status"], "pick": room,
         "suggestions": [{"id": x.id, "text": x.text, "why": x.why} for x in rest],
