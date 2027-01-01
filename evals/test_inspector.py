@@ -57,7 +57,7 @@ def test_each_bug_is_caught_and_the_same_conversation_passes_on_clean_code(bug) 
 
 def test_twelve_bugs_half_of_them_held_out_and_every_check_has_one() -> None:
     assert len(bugs.TUNING) == len(HELD_OUT) == 6 and len({b.id for b in ALL}) == 12
-    # No bug stops a turn from ending: the next test breaks the product by hand for `answered`.
+    # None for tuning stops a turn from ending, so the next test breaks the product by hand for `answered`.
     assert set().union(*(b.rules for b in bugs.TUNING)) == set(checks.RULES) - {"answered"}
     assert all(b.rules <= set(checks.RULES) for b in HELD_OUT)
     places = [{e.where.partition(":")[0] for e in b.edits} for b in ALL]
