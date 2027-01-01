@@ -18,6 +18,7 @@ from .situation import Level, Situation
 
 BC = ZoneInfo("America/Vancouver")
 EMERGENCY_INFO = "https://www.emergencyinfobc.gov.bc.ca/"
+CHECK = "Check EmergencyInfoBC."
 WILDFIRE_MAP = "https://wildfiresituation.nrs.gov.bc.ca/map"
 PREPARED = "https://www2.gov.bc.ca/gov/content/safety/emergency-management/preparedbc/know-your-hazards/wildfires"
 
@@ -70,13 +71,33 @@ def headline(s: Situation) -> str:
     }[s.level]
 
 
+def unchecked(places: list[str]) -> dict[str, str]:
+    """For places asked about earlier that cannot be located now. In the same parts as `brief`."""
+    return _not_checked(f"FireLens cannot check official records for {_listed(places)} right now. An order or alert there would not show here.")
+
+
+def no_longer_checked(places: list[str]) -> dict[str, str]:
+    return _not_checked(
+        f"FireLens keeps checking the places you asked about most recently. It no longer checks {_listed(places)}, so an order "
+        "or alert there would not show here. Ask about a place again to check it."
+    )
+
+
+def _not_checked(text: str) -> dict[str, str]:
+    return {"status": "Not checked", "act": CHECK, "text": text}
+
+
+def _listed(names: list[str]) -> str:
+    return "; ".join(names)  # an address has commas of its own
+
+
 def brief(s: Situation) -> dict[str, str]:
     """The headline in parts: the status, what it means, whose area it is, the nearest fire."""
     unknown = "Order or alert unknown" if s.evacuations_unknown else "Fire records unavailable"
     status, act = {
         Level.ORDER: ("Evacuation order", "Leave now."),
         Level.ALERT: ("Evacuation alert", "Be ready to leave on short notice."),
-        Level.UNKNOWN: (unknown, "Check EmergencyInfoBC."),
+        Level.UNKNOWN: (unknown, CHECK),
         Level.EVAC_NEARBY: ("Evacuation area nearby", ""),
         Level.FIRE_NEARBY: ("Fire nearby", ""),
         Level.NOTHING_FOUND: ("No wildfire order or alert found", ""),

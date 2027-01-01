@@ -206,6 +206,35 @@ test("the official line does not wait for the model, and is said once", async ()
   expect(screen.queryByRole("list", { name: "Progress" })).toBeNull();
 });
 
+test("a place that could not be checked again is said in the server's words, above the answer", async () => {
+  const text = "FireLens cannot check official records for 1 Main St right now.";
+  events = [{ type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text } }, { ...answer, situation: null, text: "It is 9 ha." }];
+  render(<App />);
+  submit("How big is it?");
+  const words = await screen.findByText("It is 9 ha.");
+  const card = screen.getByRole("region", { name: "Not checked" });
+  expect(card.textContent).toContain(text);
+  expect(screen.getByRole("heading", { name: "Check EmergencyInfoBC." })).toBeTruthy();
+  expect(card.querySelector("a")!.getAttribute("href")).toContain("emergencyinfobc");
+  expect(follows(card, words)).toBe(true);
+});
+
+test("a place that could not be checked again is brought into view when the server says so", async () => {
+  let send!: (e: object) => void;
+  live = new ReadableStream({ start(c) { send = (e) => c.enqueue(new TextEncoder().encode(sse(e))); } });
+  const scrolled = vi.fn();
+  Element.prototype.scrollIntoView = scrolled;
+  try {
+    render(<App />);
+    submit("How big is it?");
+    await screen.findByText("Reading your question");
+    scrolled.mockClear();
+    send({ type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text: "Not this one." } });
+    await screen.findByText("Not this one.");
+    expect(scrolled).toHaveBeenCalled();
+  } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
+});
+
 test("a place outside any order gets no plate and no promise", async () => {
   events = [{ type: "ui", ui: { type: "situation", situation: base } }, { ...answer, situation: base }];
   render(<App />);
