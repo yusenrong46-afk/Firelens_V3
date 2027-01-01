@@ -61,7 +61,7 @@ export function Counts({ data, error, onShow }: { data: MapData | null; error: s
         })}
       </div>
       {data && <Gaps data={data} />}
-      {data ? <p className="time">Records from {data.taken_at_text}. They can lag what is happening on the ground.</p>
+      {data ? <p className="time">Records from {data.taken_at_text}. They can lag what is happening on the ground. Orders and alerts here are for wildfires only.</p>
         : <p className="time" role={error ? "alert" : undefined}>{error || "Loading official records"}</p>}
     </section>
   );
@@ -172,7 +172,7 @@ export function Records({ s, title }: { s: Situation; title: boolean }) {
 /** What a tool does, while it does it and after. */
 const TOOLS: Record<string, [string, string]> = {
   find_fires: ["Looking for fires across B.C.", "Looked for fires across B.C."],
-  find_evacuations: ["Looking for evacuation orders and alerts", "Looked for evacuation orders and alerts"],
+  find_evacuations: ["Looking for wildfire orders and alerts", "Looked for wildfire orders and alerts"],
   show_on_map: ["Moving the map", "Moved the map"],
   make_plan: ["Building your checklist", "Built your checklist"],
   draft_message: ["Drafting a message", "Drafted a message"],
@@ -182,7 +182,7 @@ const TOOLS: Record<string, [string, string]> = {
 
 function Progress({ turn: { question, work, places }, data }: { turn: Turn; data: MapData | null }) {
   const checked = whole(data) && places.every((s) => s.level !== "unknown")
-    ? "Checked orders, alerts and fires" : "Looked at the records that loaded";
+    ? "Checked wildfire orders, alerts and fires" : "Looked at the records that loaded";
   const lines: [string, boolean][] = [
     ...places.map((s): [string, boolean] => [`Found ${s.place.label}`, true]),
     ...(places.length ? [[checked, true] as [string, boolean]] : []),

@@ -111,6 +111,17 @@ def test_the_brief_never_turns_missing_records_into_nothing_found(drill) -> None
         assert " found" not in said["status"] and ("found" not in said[field]), said
 
 
+def test_only_wildfire_orders_are_claimed_to_be_checked(drill) -> None:
+    """The publisher's layer also holds flood and landslide orders, which FireLens does not read."""
+    for name, place in KNOWN.items():
+        s = assess(drill, place)
+        if s.level in (Level.ORDER, Level.ALERT):
+            continue
+        said = f"{advice.brief(s)['status']} {advice.headline(s)}"
+        assert "No order" not in said and "No mapped evacuation" not in said, name
+        assert any("floods" in n and "EmergencyInfoBC" in n for n in advice.notices(s)), name
+
+
 def test_order_wins_over_alert_and_plan_starts_with_leaving(drill) -> None:
     s = assess(drill, KNOWN["peachland"])
     steps = advice.plan(s, ["mobility", "pets"])

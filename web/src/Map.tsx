@@ -51,7 +51,7 @@ const question = (p: FeatureProps) => `Tell me about the ${p.name} fire.`;
 const isHttps = (url: string) => /^https:\/\//.test(url);
 
 const LAYERS = [
-  { layer: "evacuations", heading: "Evacuation orders and alerts", kind: "Evacuation", short: "evacuation orders and alerts",
+  { layer: "evacuations", heading: "Wildfire orders and alerts", kind: "Evacuation", short: "evacuation orders and alerts",
     groups: [["Evacuation orders", (p: FeatureProps) => p.status === "Order"], ["Evacuation alerts", (p: FeatureProps) => p.status !== "Order"]] },
   { layer: "fires", heading: "Fires", kind: "Wildfire", short: "fires", groups: [["Fires", () => true]] },
   { layer: "perimeters", heading: "Mapped perimeters", kind: "Fire perimeter", short: "fire perimeters", groups: [["Mapped perimeters", () => true]] },

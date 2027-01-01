@@ -30,7 +30,7 @@ PLACE = "A community or address in B.C., the name of a saved place, or 'pin' for
 
 
 class CheckPlace(Args):
-    """Check official fires and evacuation areas around one place. Start here for any question about somewhere specific. Call once per place; places can be checked in parallel."""
+    """Check official wildfires and wildfire evacuation areas around one place. Floods and other hazards are not covered. Start here for any question about somewhere specific. Call once per place; places can be checked in parallel."""
 
     place: str = Field(description=PLACE, min_length=1, max_length=120)
     radius_km: float = Field(RADIUS_KM, ge=5, le=200, description="The nearest 15 km are always checked.")
