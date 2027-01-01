@@ -340,3 +340,80 @@ def test_past_the_rate_limit_suggestions_are_still_shown(monkeypatch) -> None:
 ])
 def test_the_route_refuses_what_is_not_a_place(body: dict[str, Any]) -> None:
     assert client().post("/api/suggestions", json=body).status_code == 422
+
+
+def _sse(text: str) -> list[dict[str, Any]]:
+    return [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
+
+
+def test_card_and_suggestions_cannot_contradict_each_other_for_the_same_address(monkeypatch) -> None:
+    home = Place("1 Drill Rd, West Kelowna, BC", 49.86, -119.60, True)
+    down = False
+    current = DRILLS["drill"]
+    real_resolve = Places.resolve
+
+    async def resolve(self: Places, query: str) -> Place:
+        if query == home.label:
+            if down:
+                from firelens.places import PlaceNotFound
+                raise PlaceNotFound(query, down=True)
+            return home
+        return await real_resolve(self, query)
+
+    async def snapshot(self: Any) -> Snapshot:
+        return current
+
+    monkeypatch.setattr(Places, "resolve", resolve)
+    monkeypatch.setattr("firelens.feeds.SnapshotStore.get", snapshot)
+
+    def run_pair(next_drill: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        nonlocal down, current
+        down, current = False, DRILLS["drill"]
+        sid = f"sess-contradict-{next_drill}"
+        model = Script(
+            use(call("check_place", place=home.label)), use(call("respond", text="{{evac:902.issuer}}.")),
+            use(call("check_place", place="Kelowna")), use(call("respond", text="{{count.fires@kelowna}}.")),
+        )
+        c = client(model)
+        turn1 = _sse(c.post("/api/ask", json={"session": sid, "question": f"Check {home.label}"}).text)
+        seen = [e["ui"]["situation"]["place"] for e in turn1 if e["type"] == "ui" and e["ui"]["type"] == "situation"]
+        assert [p["label"] for p in seen] == [home.label]
+        down, current = True, DRILLS[next_drill]
+        turn2 = _sse(c.post("/api/ask", json={"session": sid, "question": "Kelowna?", "earlier": seen}).text)
+        shown_places = [e["ui"]["situation"] for e in turn2 if e["type"] == "ui" and e["ui"]["type"] == "situation"]
+        # Mirror App.tsx: first place on the turn (most serious), then earlier conversation places.
+        ordered = sorted(shown_places, key=lambda s: ("inside_order", "inside_alert", "unknown").index(s["level"])
+                         if s["level"] in ("inside_order", "inside_alert", "unknown") else 9)
+        points = [ordered[0]["place"], *(p for p in seen if p["label"] != ordered[0]["place"]["label"])]
+        suggested = c.post("/api/suggestions", json={"points": points, "radius_km": ordered[0]["radius_km"]})
+        assert suggested.status_code == 200, suggested.text
+        return turn2, suggested.json()
+
+    # Order found via earlier location: order card replaces "Not checked" and shows first; suggestions match it.
+    turn2, suggested = run_pair("drill-later")
+    ui = [e["ui"] for e in turn2 if e["type"] == "ui"]
+    assert ui[0]["type"] == "situation" and ui[0]["situation"]["place"]["label"] == home.label
+    assert ui[0]["situation"]["level"] == "inside_order"
+    assert not any(u["type"] == "unchecked" for u in ui)
+    assert suggested["level"] == "inside_order" and suggested["suggestions"][0]["id"] == "leave"
+    assert suggested["situation"]["place"]["label"] == home.label
+
+    # No order/alert (drill-quiet) or missing records (drill-evac-down): "Not checked" stays, suggestions never say leave now.
+    for next_drill in ("drill-quiet", "drill-evac-down"):
+        turn2, suggested = run_pair(next_drill)
+        ui = [e["ui"] for e in turn2 if e["type"] == "ui"]
+        assert any(u["type"] == "unchecked" and home.label in u["text"] for u in ui)
+        assert not any(u["type"] == "situation" and u["situation"]["place"]["label"] == home.label for u in ui)
+        assert suggested["level"] != "inside_order"
+        assert all(x["id"] != "leave" for x in suggested["suggestions"])
+
+
+@pytest.mark.parametrize("earlier", [
+    [{"label": "1 Drill Rd", "lat": 10, "lon": 10, "exact": True}],
+    [{"label": f"Place {i}", "lat": 49.86, "lon": -119.60, "exact": True} for i in range(21)],
+    [{"label": "1 Drill Rd", "lat": 49.86, "lon": -119.60, "exact": True, "extra": 1}],
+])
+def test_ask_refuses_invalid_earlier_points(earlier: list[dict[str, Any]]) -> None:
+    response = client().post("/api/ask", json={"session": "sess-invalid-earlier1", "question": "Kelowna?", "earlier": earlier})
+    assert response.status_code == 422
+

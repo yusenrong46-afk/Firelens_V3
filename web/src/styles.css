@@ -183,7 +183,11 @@
   .app.home { --sheet: min(288px, 34dvh); }
   .app.talking:where(:has(.turn:last-of-type .message)) { --sheet: min(206px, 24.4dvh); }
   .app.talking:where(:has(.turn:last-of-type .plan:not([hidden]))) { --sheet: min(146px, 20dvh); }
+  .app.talking:where(:has(.turn:last-of-type .plate ~ .plate)) { --sheet: 112px; }
   .app.big.big { --sheet: 62dvh; }
+  .app .turn .plate:is(.inside_order, .inside_alert) ~ .plate.unknown { padding: 14px 16px 12px; }
+  .app .turn .plate:is(.inside_order, .inside_alert) ~ .plate.unknown h2.act { margin: 4px 0 4px; font-size: 22px; line-height: 1.15; }
+  .app .turn .plate:is(.inside_order, .inside_alert) ~ .plate.unknown .end { margin-top: 10px; }
   .app .official { margin-top: 8px; font-size: 12px; text-align: center; }
   .app .official a { position: relative; color: var(--ink); font-weight: 500; text-underline-offset: 2px; }
   .app .official a::before { content: ""; position: absolute; inset: -15px -4px; } /* a 44px target */

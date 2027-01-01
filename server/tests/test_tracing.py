@@ -208,6 +208,22 @@ def test_a_trace_holds_no_keys_session_or_addresses(monkeypatch, langsmith) -> N
         assert leak not in langsmith.sent, leak
 
 
+def test_a_trace_holds_no_earlier_coordinates(monkeypatch, langsmith) -> None:
+    switched_on(monkeypatch, langsmith.url)
+    settings = Settings(source="drill", database_url="", hosted=False)
+    model = Script(say("Ask about a place in B.C."))
+    body = {
+        "session": "sess-earlier12345678",
+        "question": "How big is the fire?",
+        "earlier": [{"label": "1 Drill Rd, West Kelowna, BC", "lat": 49.86123, "lon": -119.60456, "exact": True}],
+    }
+    with TestClient(create_app(settings, model)) as c:
+        response = c.post("/api/ask", json=body)
+        assert response.status_code == 200
+    for leak in ("49.86123", "119.60456"):
+        assert leak not in langsmith.sent, leak
+
+
 def test_a_street_address_is_hidden_as_typed_and_in_a_place_key() -> None:
     hidden = tracing._mask(
         {"1435-water-st-kelowna": ["at 12-1435 water st.", "{{count.fires@1435-water-st-kelowna}}"]}, ()

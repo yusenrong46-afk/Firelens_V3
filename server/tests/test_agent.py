@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from dataclasses import replace
 
 import httpx
@@ -612,6 +613,7 @@ class Geocoder:
     """One address, in West Kelowna. `fails` is how the lookup service answers instead."""
 
     home = "1 Drill Rd, West Kelowna, BC"
+    place = Place(home, 49.86, -119.60, True)
 
     def __init__(self) -> None:
         self.fails: httpx.Response | Exception | None = None
@@ -622,17 +624,23 @@ class Geocoder:
         where = {"properties": {"fullAddress": self.home, "score": 99, "matchPrecision": "CIVIC_NUMBER"}, "geometry": {"coordinates": [-119.60, 49.86]}}
         return self.fails or httpx.Response(200, json={"features": [where]})
 
-    def ask(self, model: Script | None, snapshot, session: Session) -> tuple[dict, list[dict]]:
+    def ask(
+        self, model: Script | None, snapshot, session: Session, earlier: dict[str, Place] | None = None,
+    ) -> tuple[dict, list[dict]]:
         async def go() -> list[dict]:
             async with httpx.AsyncClient(transport=httpx.MockTransport(self)) as client:
-                return [e async for e in run_turn("How big?", session, snapshot, Places(client), {}, model, Settings())]
+                if earlier is None:
+                    stream = run_turn("How big?", session, snapshot, Places(client), {}, model, Settings())
+                else:
+                    stream = run_turn("How big?", session, snapshot, Places(client), {}, model, Settings(), earlier=earlier)
+                return [e async for e in stream]
 
         events = asyncio.run(go())
         return events[-1], events
 
-    def known(self, drill) -> Session:
+    def known(self, snapshot, text: str = SIZE) -> Session:
         session = Session()
-        self.ask(Script(use(call("check_place", place=self.home)), say(SIZE)), drill, session)
+        self.ask(Script(use(call("check_place", place=self.home)), say(text)), snapshot, session)
         return session
 
 
@@ -689,6 +697,131 @@ def test_an_order_elsewhere_is_said_beside_what_could_not_be_checked(drill) -> N
     answer, events = lookup.ask(None, load("drill-later"), session)
     assert told(events) == [("West Kelowna", "inside_order")] and len(unchecked(events)) == 1
     assert "leave now" in answer["lead"]
+
+
+@pytest.mark.parametrize("fails", [httpx.Response(503), httpx.ReadTimeout("slow"), httpx.Response(200, json={"features": []})], ids=["down", "slow", "gone"])
+def test_an_earlier_location_replaces_not_checked_when_it_finds_an_order_or_alert(drill, monkeypatch, fails) -> None:
+    lookup, later = Geocoder(), load("drill-later")
+    earlier = {lookup.home.lower(): lookup.place}
+    session, lookup.fails = lookup.known(drill), fails
+    answer, events = lookup.ask(Script(say(SIZE)), later, session, earlier=earlier)
+    assert events[0]["type"] == "ui" and events[0]["ui"]["type"] == "situation"  # before any model runs
+    assert told(events) == [(lookup.home, "inside_order")] and not unchecked(events)
+    assert "leave now" in answer["lead"] and answer["situation"]["level"] == "inside_order"
+    # Same records while lookup is still down: no duplicate card and no Not checked.
+    again, events = lookup.ask(Script(say(SIZE)), later, session, earlier=earlier)
+    assert not shown(events) and again["lead"] is None
+    # When lookup recovers, the real geocoder is tried again and clears the unverified fallback.
+    calls = 0
+    real_resolve = Places.resolve
+
+    async def count_resolve(self: Places, query: str) -> Place:
+        nonlocal calls
+        if query == lookup.home:
+            calls += 1
+        return await real_resolve(self, query)
+
+    monkeypatch.setattr(Places, "resolve", count_resolve)
+    lookup.fails = None
+    lookup.ask(Script(say(SIZE)), later, session, earlier=earlier)
+    assert calls == 1
+    lookup.ask(Script(say(SIZE)), later, session, earlier=earlier)
+    assert calls == 1  # now verified: no longer retried on the same snapshot
+
+    # Alert found via earlier location replaces Not checked and shows first too.
+    quiet_lookup = Geocoder()
+    quiet_session = quiet_lookup.known(load("drill-quiet"), "No records listed.")
+    quiet_lookup.fails = fails
+    alert_answer, alert_events = quiet_lookup.ask(Script(say("It is {{fire:D00001.size}}.")), drill, quiet_session, earlier=earlier)
+    assert told(alert_events) == [(lookup.home, "inside_alert")] and not unchecked(alert_events)
+    assert "short notice" in alert_answer["lead"] and alert_answer["situation"]["level"] == "inside_alert"
+
+
+def test_a_slow_lookup_with_an_earlier_location_still_shows_an_order(drill, monkeypatch) -> None:
+    monkeypatch.setattr("firelens.agent.LOCATE_SECONDS", 0.01)
+    lookup = Geocoder()
+    session = lookup.known(drill)
+
+    async def never(*_) -> Place:
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    monkeypatch.setattr(Places, "resolve", never)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session, earlier={lookup.home.lower(): lookup.place})
+    assert told(events) == [(lookup.home, "inside_order")] and not unchecked(events)
+
+
+def test_an_earlier_location_keeps_not_checked_when_records_are_missing_or_no_order_or_alert(drill) -> None:
+    lookup = Geocoder()
+    earlier = {lookup.home.lower(): lookup.place}
+
+    # Missing evacuation records: keep Not checked.
+    session = lookup.known(drill)
+    lookup.fails = httpx.Response(503)
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-evac-down"), session, earlier=earlier)
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]] and not told(events)
+
+    # Unreadable evacuation record over the spot (Peachland): keep Not checked.
+    peach = Place(lookup.home, 49.77, -119.75, True)
+    lookup.fails = None
+    session = lookup.known(load("drill-quiet"), "No records listed.")
+    lookup.fails = httpx.Response(503)
+    _, events = lookup.ask(Script(say("Check records.")), load("drill-evac-unreadable"), session, earlier={lookup.home.lower(): peach})
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]] and not told(events)
+
+    # No order or alert found (drill-quiet): keep Not checked and never add untrusted zero counts to the ledger.
+    lookup.fails = None
+    session = lookup.known(drill)
+    lookup.fails = httpx.Response(503)
+    _, events = lookup.ask(Script(say("Check records.")), load("drill-quiet"), session, earlier=earlier)
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]] and not told(events)
+    assert all(r["level"] == "unchecked" for r in session.known.values())
+    assert not any(k.endswith(f"@{lookup.place.key}") for k in session.ledger.facts)
+
+    # Tampered browser coordinates in a quiet spot (Tofino) cannot hide Not checked.
+    lookup.fails = None
+    session = lookup.known(drill)
+    lookup.fails = httpx.Response(503)
+    tampered = {lookup.home.lower(): Place(lookup.home, 49.153, -125.906, True)}
+    _, events = lookup.ask(Script(say(SIZE)), load("drill-later"), session, earlier=tampered)
+    assert unchecked(events) == [advice.unchecked([lookup.home])["text"]] and not told(events)
+
+
+def test_browser_earlier_location_is_untrusted_and_never_reaches_model_session_or_logs(drill, caplog) -> None:
+    lookup, later = Geocoder(), load("drill-later")
+    # 1. Unknown place in earlier (never asked about in this session) is ignored.
+    session = Session()
+    _, events = lookup.ask(Script(say("Hello.")), later, session, earlier={"fake": Place("Fake Rd", 49.77, -119.75, True)})
+    assert not shown(events)
+
+    # 2. When geocoder is UP, tampered earlier coords pointing at Peachland order are ignored.
+    session = lookup.known(drill)
+    spoof = {lookup.home.lower(): Place(lookup.home, 49.77, -119.75, True)}
+    _, events = lookup.ask(Script(say("Nothing listed.")), load("drill-quiet"), session, earlier=spoof)
+    assert not shown(events)
+
+    # 3. Direct check_place when geocoder is down never trusts earlier coords.
+    session = lookup.known(drill)
+    lookup.fails = httpx.Response(503)
+    direct_model = Script(use(call("check_place", place=lookup.home)), say("Drop a pin on the map."))
+    lookup.ask(direct_model, load("drill-quiet"), session, earlier={lookup.home.lower(): lookup.place})
+    tool_reply = json.loads(direct_model.seen[-1][1][-1]["content"])
+    assert "unavailable" in tool_reply["error"].lower()
+
+    # 4. Coordinates never reach model messages, session dump, or logs, and internal flags stay out of model context.
+    lookup.fails = None
+    session = lookup.known(drill)
+    lookup.fails = httpx.Response(503)
+    precise = {lookup.home.lower(): Place(lookup.home, 49.86123, -119.60456, True)}
+    model = Script(say(SIZE))
+    with caplog.at_level(logging.DEBUG):
+        _, events = lookup.ask(model, later, session, earlier=precise)
+    assert told(events) == [(lookup.home, "inside_order")]
+    sent = json.dumps([m for _, m, _ in model.seen])
+    dumped = json.dumps(session.dump())
+    for secret in ("49.86123", "119.60456"):
+        assert secret not in sent and secret not in dumped and secret not in caplog.text
+    assert "unverified" not in sent
 
 
 def test_a_place_that_is_no_longer_checked_is_said_once(drill, monkeypatch) -> None:

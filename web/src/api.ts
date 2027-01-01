@@ -119,7 +119,7 @@ export const getPlan = (point: Place, needs: string[]) =>
 
 /** `points`: the place a turn is about, then the others in the conversation, as one of them may be under an order. */
 export const getSuggestions = (body: { points: Place[]; radius_km: number; question: string; have: Have[] }) =>
-  request<{ level: Level; suggestions: Suggestion[] }>("/api/suggestions", body);
+  request<{ level: Level; situation?: Situation; suggestions: Suggestion[] }>("/api/suggestions", body);
 
 const board = (id: string) => `/api/boards/${encodeURIComponent(id)}`;
 export const createBoard = (title: string, ops: Op[]) => request<{ id: string; edit_token: string; version: number }>("/api/boards", { title, ops });
@@ -158,7 +158,7 @@ async function stream<T extends { type: string }>(
 }
 
 export const ask = (
-  body: { session: string; question: string; pin: Place | null; saved: Place[] }, onEvent: (event: AskEvent) => void, signal: AbortSignal,
+  body: { session: string; question: string; pin: Place | null; saved: Place[]; earlier?: Place[] }, onEvent: (event: AskEvent) => void, signal: AbortSignal,
 ) => stream<AskEvent>("/api/ask", { body, signal }, ["answer"], "The answer was cut off. Ask again, or check EmergencyInfoBC.", onEvent);
 
 const BUILT: BuildEvent["type"][] = ["preview", "question", "failed"];

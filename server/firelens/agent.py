@@ -33,7 +33,7 @@ from .llm import Message, Model, ModelError, Reply, ToolCall
 from .places import PlaceNotFound, Places
 from .router import Router
 from .settings import Settings
-from .situation import URGENT, Situation, assess
+from .situation import URGENT, Level, Situation, assess
 
 PROMPT = """You are FireLens, a wildfire map assistant for people in British Columbia. Help them understand \
 what official records say and take a useful next step. You control their map.
@@ -103,15 +103,17 @@ class Session:
     def asked(self, s: Situation) -> None:
         """The place was asked about now, by whatever tool: it is the latest, so it is the last to be dropped."""
         row = self.known.pop(s.at, None)
-        self.known[s.at] = row if row and row["level"] != UNCHECKED else self.ledger.add_situation(s)
+        self.known[s.at] = row if row and row["level"] != UNCHECKED and not row.get("unverified") else self.ledger.add_situation(s)
 
     async def refresh(self, c: tools.Context) -> None:
         """What earlier turns looked up is checked again where the records are newer, or the place is a pin or a saved
         place, which the person can move. What was read at a place that cannot be checked is forgotten.
         Places newly in an order or alert, or unknown, go to `c.changed`, and places not checked to `c.unchecked`:
-        the person is told, not only the model."""
+        the person is told, not only the model. When address lookup fails, an untrusted earlier browser location may
+        replace "Not checked" only if it finds an order or alert; anything else stays "Not checked"."""
         newer = self.ledger.outdated(c.snapshot)
         named = {p.label.lower(): p for p in c.named.values()}
+        earlier_places = {p.label.strip().lower(): p for p in c.earlier.values()}
 
         async def locate(label: str) -> Place | None:
             """Where it is now. Sessions hold no coordinates, so an address is looked up again."""
@@ -126,7 +128,8 @@ class Session:
         rows = dict(list(self.known.items())[-KEPT:])
         earlier = list(dict.fromkeys(row["place"] for row in self.known.values()))
         levels = {row["place"]: row["level"] for row in rows.values()}
-        again = [x for x in levels if newer or x.lower() in named or x == tools.PIN or levels[x] == UNCHECKED]
+        unverified = {row["place"] for row in rows.values() if row.get("unverified")}
+        again = [x for x in levels if newer or x.lower() in named or x == tools.PIN or levels[x] == UNCHECKED or x in unverified]
         where = dict(zip(again, await asyncio.gather(*map(locate, again)), strict=True))
         if newer:  # only now: a turn abandoned while an address is looked up must leave the session as it was
             self.ledger.reread(c.snapshot)
@@ -146,10 +149,17 @@ class Session:
                 if s.level in URGENT and s.level != row["level"]:
                     changed[label] = s  # once, though it was checked at several distances
             elif label != tools.PIN:  # a pin that is gone was taken away by the person
-                self.known[at] = {"at": at, "place": label, "level": UNCHECKED, "radius_km": row["radius_km"]}
-                if row["level"] != UNCHECKED:
-                    lost[label] = None
-        c.changed = list(changed.values())
+                fallback = None if label.lower() in named else earlier_places.get(label.lower())
+                found = assess(c.snapshot, Place(label, fallback.lat, fallback.lon, fallback.exact), row["radius_km"]) if fallback else None
+                if found and found.level in (Level.ORDER, Level.ALERT):
+                    self.known[at] = {**self.ledger.add_situation(found), "unverified": True}
+                    if found.level != row["level"]:
+                        changed[label] = found
+                else:
+                    self.known[at] = {"at": at, "place": label, "level": UNCHECKED, "radius_km": row["radius_km"]}
+                    if row["level"] != UNCHECKED:
+                        lost[label] = None
+        c.changed = sorted(changed.values(), key=lambda s: URGENT.index(s.level))
         dropped = [x for x in earlier if x not in levels and (x != tools.PIN or x in named)]
         c.unchecked = [words(x) for words, x in ((advice.unchecked, list(lost)), (advice.no_longer_checked, dropped)) if x]
 
@@ -442,11 +452,11 @@ GRAPH = _graph.compile()
 
 async def run_turn(
     question: str, session: Session, snapshot: Snapshot, places: Places, named: dict[str, Place],
-    model: Model | None, settings: Settings,
+    model: Model | None, settings: Settings, earlier: dict[str, Place] | None = None,
 ) -> AsyncIterator[Event]:
     """Yield step, ui and finally exactly one answer event."""
     turn = Turn(
-        question, session, tools.Context(snapshot, places, session.ledger, named),
+        question, session, tools.Context(snapshot, places, session.ledger, named, earlier or {}),
         Router(model, settings) if model else None, settings, time.monotonic() + settings.turn_seconds,
     )
     await session.refresh(turn.context)
@@ -456,7 +466,9 @@ async def run_turn(
     about = {
         "map_pin_set": "pin" in named,
         "saved_places": [k for k in named if k != "pin"],
-        "looked_up_earlier": list(session.known.values())[-RECENT:],
+        "looked_up_earlier": [
+            {k: v for k, v in r.items() if k != "unverified"} for r in list(session.known.values())[-RECENT:]
+        ],
     }
     turn.messages = [
         {"role": "system", "content": PROMPT},

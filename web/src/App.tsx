@@ -41,6 +41,19 @@ function made(turns: Turn[], place: Place, saved: boolean): Have[] {
   ];
 }
 
+/** Places already seen in this conversation, most recent last, without the pin or saved places. */
+function earlierPlaces(turns: Turn[], saved: Place[]): Place[] {
+  const keep = new Set(saved.map((p) => p.label.trim().toLowerCase()));
+  const seen = new Map<string, Place>();
+  for (const s of turns.flatMap((t) => t.places)) {
+    const key = s.place.label.trim().toLowerCase();
+    if (s.place.label === "your pin" || keep.has(key)) continue;
+    seen.delete(key);
+    seen.set(key, s.place);
+  }
+  return [...seen.values()].slice(-20);
+}
+
 export function App() {
   const phone = usePhone();
   const [health, setHealth] = useState<Health | null>(null);
@@ -128,12 +141,29 @@ export function App() {
   useEffect(() => {
     if (!settled || !last) return;
     const [about] = last.places as [Situation];
+    const asked = session.current;
     const others = new Map<string, Situation>(); // as each was last seen: a pin moves, and keeps its name
     for (const s of turns.flatMap((t) => t.places)) if (s.place.label !== about.place.label) others.set(s.place.label, s);
     const points = [about, ...[...others.values()].reverse().sort((a, b) => rank(a) - rank(b))].slice(0, 10).map((s) => s.place);
     getSuggestions({ points, radius_km: about.radius_km, question: last.question ?? "", have: made(turns, about.place, isSaved(about.place)) })
       // The records may have moved on since. Only an order is shown beside a status it does not match.
-      .then(({ level, suggestions }) => { if (level === about.level || level === "inside_order") patch(last.id, () => ({ suggestions })); })
+      .then(({ level, situation, suggestions }) => {
+        if (asked !== session.current) return;
+        if (level === "inside_order" && situation) {
+          const seenOrder = turns.some((t) => t.places.some((p) => p.place.label === situation.place.label && p.level === "inside_order"));
+          patch(last.id, (t) => {
+            const hadUnchecked = t.ui.some((u) => u.type === "unchecked" && u.text.includes(situation.place.label));
+            const ui = t.ui.filter((u) => !(u.type === "unchecked" && u.text.includes(situation.place.label) && !u.text.includes("; ")));
+            return {
+              suggestions,
+              ui,
+              ...(!seenOrder || hadUnchecked ? { places: withPlace(t.places, situation) } : {}),
+            };
+          });
+        } else if (level === about.level || level === "inside_order") {
+          patch(last.id, () => ({ suggestions }));
+        }
+      })
       .catch(() => {});
   }, [last?.id, settled]);
 
@@ -157,6 +187,7 @@ export function App() {
     setText(""); setBusy(true); read();
     // Put a touch keyboard away, so that the answer can be read.
     if (window.matchMedia?.("(pointer: coarse)").matches) (document.activeElement as HTMLElement).blur();
+    const earlier = earlierPlaces(turns, places);
     const id = open(question.trim()), asked = session.current;
     let found: Situation[] = [];
     const place = (s: Situation) => {
@@ -166,7 +197,7 @@ export function App() {
     };
     const controller = (stop.current = new AbortController());
     try {
-      await ask({ session: asked, question: question.trim(), pin, saved: places }, (e) => {
+      await ask({ session: asked, question: question.trim(), pin, saved: places, earlier }, (e) => {
         if (asked !== session.current) return;
         if (e.type === "answer") {
           if (e.situation) place(e.situation);

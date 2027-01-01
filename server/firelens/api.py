@@ -76,6 +76,7 @@ class Ask(Body):
     question: str = Field(min_length=1, max_length=1000)
     pin: Point | None = None
     saved: list[Point] = Field(default=[], max_length=10)
+    earlier: list[Point] = Field(default=[], max_length=20)
 
 
 class Suggest(Body):
@@ -225,6 +226,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         )
         return {
             "level": picked.situation.level.value,
+            "situation": situation_json(picked.situation),
             "suggestions": [{**advice.suggestion_json(x), "chosen_by": by} for x, by in picked.shown],
         }
 
@@ -243,12 +245,13 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         named = {p.label.strip().lower(): Place(**p.model_dump()) for p in body.saved}
         if body.pin:
             named["pin"] = Place(**{**body.pin.model_dump(), "label": PIN})
+        earlier = {p.label.strip().lower(): Place(**p.model_dump()) for p in body.earlier}
 
         async def stream() -> AsyncGenerator[str, None]:
             snapshot = await store.get()
             # With the database down the spend is unknown: answer from records, pay nothing.
             active = model if model and shared and await budget.open() else None
-            turn = run_turn(body.question, current, snapshot, places, named, active, settings)
+            turn = run_turn(body.question, current, snapshot, places, named, active, settings, earlier=earlier)
             async for event in turn:
                 yield f"data: {json.dumps(event)}\n\n"
 

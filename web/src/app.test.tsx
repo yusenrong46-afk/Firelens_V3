@@ -571,3 +571,82 @@ test("a pin gets next steps too, only the newest turn shows them, and an order s
   expect(sent.map((s) => s.points.map((p) => p.label))).toEqual([["Peachland", "Kelowna"], ["your pin", "Peachland", "Kelowna"]]);
   expect(sent[1]!.question).toBe("");
 });
+
+test("earlier places travel with the next question, without pins or saved places, and clear on a new question", async () => {
+  const home: Situation = { ...base, place: { label: "1 Drill Rd, West Kelowna, BC", lat: 49.86, lon: -119.6, exact: true } };
+  const asked: { earlier?: { label: string }[] }[] = [];
+  const others = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (p: string, init?: RequestInit) => {
+    if (p === "/api/ask") {
+      asked.push(JSON.parse(init!.body as string));
+      return new Response(events.map(sse).join(""));
+    }
+    return others(p, init);
+  }));
+  events = [
+    { type: "ui", ui: { type: "situation", situation: base } },
+    { type: "ui", ui: { type: "situation", situation: home } },
+    { ...answer, situation: null },
+  ];
+  render(<App />);
+  submit("Check 1 Drill Rd and Kelowna");
+  await screen.findByText("Please", { exact: false });
+  fireEvent.click(screen.getByRole("button", { name: "Save this place" }));
+  place = { ...base, place: { label: "your pin", lat: 49.77, lon: -119.75, exact: true } };
+  fireEvent.click(screen.getByText("drop pin"));
+  await screen.findByText("Official records can lag.");
+  events = [{ ...answer, situation: base }];
+  submit("How big is the fire?");
+  await waitFor(() => expect(asked).toHaveLength(2));
+  expect(asked[0]!.earlier).toEqual([]);
+  expect(asked[1]!.earlier?.map((p) => p.label)).toEqual([home.place.label]);
+  fireEvent.click(screen.getByRole("button", { name: "Start a new question" }));
+  submit("Fresh start");
+  await waitFor(() => expect(asked).toHaveLength(3));
+  expect(asked[2]!.earlier).toEqual([]);
+});
+
+test("a card and next steps cannot contradict each other for the same address", async () => {
+  const homePlace = { label: "1 Drill Rd, West Kelowna, BC", lat: 49.86, lon: -119.6, exact: true };
+  const homeOrder: Situation = { ...order, place: homePlace, covering: `An evacuation order from Drill District covers ${homePlace.label}.` };
+  events = [{ type: "ui", ui: { type: "situation", situation: { ...base, place: homePlace } } }, { ...answer, situation: { ...base, place: homePlace } }];
+  const sent = suggesting(
+    { level: base.level, suggestions: [offer] },
+    { level: "inside_order", situation: homeOrder, suggestions: [{ ...offer, id: "leave", text: "Leave now, using the route given.", action: "open", label: "Official notice", needs: [] }] },
+  );
+  render(<App />);
+  submit("Check 1 Drill Rd");
+  await waitFor(() => expect(sent).toHaveLength(1));
+  // Even if feeds tick into an order between /api/ask (Not checked) and /api/suggestions (Leave now), the order card replaces Not checked and shows first.
+  events = [
+    { type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text: `FireLens cannot check official records for ${homePlace.label} right now.` } },
+    { type: "ui", ui: { type: "situation", situation: base } },
+    { ...answer, situation: base, text: "Kelowna has fires nearby." },
+  ];
+  submit("Anything near Kelowna?");
+  await screen.findByText("Leave now, using the route given.");
+  expect(screen.getByRole("heading", { name: "Leave now." })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Not checked" })).toBeNull();
+  const card = screen.getAllByRole("region", { name: `Official status for ${homePlace.label}` }).at(-1)!;
+  expect(card.className).toContain("inside_order");
+  const kelowna = screen.getByRole("region", { name: "Official status for Kelowna" });
+  expect(follows(card, kelowna)).toBe(true);
+});
+
+test("an order card comes before Not checked, and both come before a non-urgent place card", async () => {
+  const west = { ...order, place: { label: "West Kelowna", lat: 49.86, lon: -119.6, exact: false } };
+  events = [
+    { type: "ui", ui: { type: "situation", situation: west } },
+    { type: "ui", ui: { type: "unchecked", status: "Not checked", act: "Check EmergencyInfoBC.", text: "FireLens cannot check 1 Drill Rd right now." } },
+    { type: "ui", ui: { type: "situation", situation: base } },
+    { ...answer, situation: west, text: "West Kelowna is under an order." },
+  ];
+  render(<App />);
+  submit("Anything near Kelowna?");
+  const orderCard = await screen.findByRole("region", { name: "Official status for West Kelowna" });
+  const uncheckedCard = screen.getByRole("region", { name: "Not checked" });
+  const kelownaCard = screen.getByRole("region", { name: "Official status for Kelowna" });
+  expect(follows(orderCard, uncheckedCard)).toBe(true);
+  expect(follows(uncheckedCard, kelownaCard)).toBe(true);
+});
+

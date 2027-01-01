@@ -88,6 +88,7 @@ class Context:
     places: Places
     ledger: Ledger
     named: dict[str, Place] = field(default_factory=dict)  # "pin" and saved places
+    earlier: dict[str, Place] = field(default_factory=dict)  # untrusted browser locations from earlier turns, fallback only
     ui: list[dict[str, Any]] = field(default_factory=list)
     looked: list[Situation] = field(default_factory=list)  # places looked up this turn
     changed: list[Situation] = field(default_factory=list)  # places from earlier turns, newly in an order or alert, or unknown

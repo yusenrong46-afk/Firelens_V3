@@ -464,11 +464,13 @@ export function TurnView({ turn: t, earlier, data, phone, newest, followUps, isS
       onSeePlan={() => { reveal.current = [said, "plan"]; setSeen(true); }} onSave={onSave} onShow={onShow} onResult={result} />
     <div className="extras" ref={made}>{t.made.map((u, k) => <Extra key={k} ui={u} hidden={false} {...extra} />)}</div>
   </>;
+  const urgent = (s: Situation) => inside(s) || s.level === "unknown";
   return (
     <article ref={ref} tabIndex={-1} className="turn">
       {t.question && <p className="question">{t.question}</p>}
-      {t.places.map((s) => <Official key={s.place.label} s={s} data={data} slim={told(s)} />)}
+      {t.places.filter(urgent).map((s) => <Official key={s.place.label} s={s} data={data} slim={told(s)} />)}
       {t.ui.map((u, k) => u.type === "unchecked" && <Unchecked key={k} {...u} />)}
+      {t.places.filter((s) => !urgent(s)).map((s) => <Official key={s.place.label} s={s} data={data} slim={told(s)} />)}
       {working && <Progress turn={t} data={data} />}
       {working && inside(first) && (
         <p className="wait">The {first!.level === "inside_order" ? "order" : "alert"} above comes straight from official records. You do not need to wait for the rest.</p>
