@@ -47,6 +47,11 @@ class Situation:
     evacuations_unknown: bool = False  # the layer is missing, or a record here or nearby could not be read
 
     @property
+    def at(self) -> str:
+        """Names this check: the same place within another distance has other counts."""
+        return self.place.key if self.radius_km == RADIUS_KM else f"{self.place.key}-{self.radius_km:g}km"
+
+    @property
     def inside(self) -> tuple[Near, ...]:
         return tuple(n for n in self.evacuations if n.km == 0)
 

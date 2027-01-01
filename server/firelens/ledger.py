@@ -72,15 +72,16 @@ class Ledger:
         else:
             edge = " (from its mapped edge)" if n.from_perimeter else ""
             text = f"{advice.km(n.km)} from {s.place.label}{edge}"
-        self.facts[f"{n.record.ref}.distance@{s.place.key}"] = text
+        for at in (s.place.key, s.at):
+            self.facts[f"{n.record.ref}.distance@{at}"] = text
         row["distance_km"] = round(n.km, 1)
         return row
 
     def add_situation(self, s: Situation, limit: int = 8) -> dict[str, Any]:
-        self.facts[f"count.fires@{s.place.key}"] = str(len(s.fires))
-        self.facts[f"count.evacuations@{s.place.key}"] = str(len(s.evacuations))
+        self.facts[f"count.fires@{s.at}"] = str(len(s.fires))
+        self.facts[f"count.evacuations@{s.at}"] = str(len(s.evacuations))
         return {
-            "at": s.place.key,
+            "at": s.at,
             "place": s.place.label,
             "level": s.level.value,
             "radius_km": s.radius_km,

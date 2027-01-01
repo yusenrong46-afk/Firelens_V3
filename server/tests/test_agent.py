@@ -103,6 +103,23 @@ def test_a_distance_never_names_its_place_twice(drill) -> None:
     assert ledger.fill(f"{slot} from Kelownan sources").endswith(" from Kelownan sources")
 
 
+def test_a_count_belongs_to_the_filter_and_the_distance_it_was_made_with(drill) -> None:
+    both = use(call("find_fires"), call("find_fires", status="Out of Control"), call("find_evacuations"), call("find_evacuations", status="Order"))
+    slots = "fires@bc", "fires@bc-out-of-control", "evacuations@bc", "evacuations@bc-order"
+    model = Script(both, say(", ".join(f"{{{{count.{s}}}}}" for s in slots)))
+    answer, _ = turn("How many?", model, drill)
+    assert answer["text"] == "5, 3 out of control, 3, 1"
+    told = [json.loads(m["content"])["at"] for m in model.seen[-1][1] if m["role"] == "tool"]
+    assert told == ["bc", "bc-out-of-control", "bc", "bc-order"]
+    near = use(KELOWNA, call("check_place", place="Kelowna", radius_km=150))
+    answer, _ = turn("Near Kelowna?", Script(near, say("{{count.fires@kelowna}} and {{count.fires@kelowna-150km}}")), drill)
+    small, large = (len(assess(drill, Places(None)._known["kelowna"], r).fires) for r in (50, 150))
+    assert answer["text"] == f"{small} and {large}" and small < large
+    filtered = use(call("find_fires", status="Out of Control"))
+    model = Script(filtered, say("There are {{count.fires@bc}} fires."), say("Records list {{count.fires@bc-out-of-control}}."))
+    assert turn("How many fires?", model, drill)[0]["text"] == "Records list 3 out of control."
+
+
 def test_honest_refusals_are_allowed(drill) -> None:
     text = "I cannot tell you whether it is safe to return. Your local authority decides that."
     answer, _ = turn("Can I go back?", Script(say(text)), drill)

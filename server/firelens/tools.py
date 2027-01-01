@@ -114,8 +114,13 @@ async def _check(a: CheckPlace, c: Context) -> dict[str, Any]:
     c.ui.append({"type": "situation", "situation": situation_json(s)})
     if s.level in (Level.EVAC_NEARBY, Level.FIRE_NEARBY):
         c.nearby |= {n.record.ref for n in (*s.fires, *s.evacuations)}
-        c.nearby |= {f"count.{kind}@{s.place.key}" for kind, found in (("fires", s.fires), ("evacuations", s.evacuations)) if found}
+        c.nearby |= {f"count.{kind}@{s.at}" for kind, found in (("fires", s.fires), ("evacuations", s.evacuations)) if found}
     return c.ledger.add_situation(s)
+
+
+def _bc(status: str) -> str:
+    """`at` for a province-wide list. Each filter has its own, so that its count is never read as another's."""
+    return "bc" if status == "any" else f"bc-{status.lower().replace(' ', '-')}"
 
 
 async def _fires(a: FindFires, c: Context) -> dict[str, Any]:
@@ -123,16 +128,20 @@ async def _fires(a: FindFires, c: Context) -> dict[str, Any]:
         return {"error": "Fire records are unavailable right now. Say so; do not say there are none."}
     rows = [r for r in c.snapshot.records(Layer.FIRES) if a.status in ("any", r.status)]
     rows.sort(key=lambda r: (a.sort == "fires_of_note" and not r.fire_of_note, -(r.size_ha or 0)))
-    c.ledger.facts["count.fires@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "fires": [c.ledger.add_record(r) for r in rows[: a.limit]], **unread(c.snapshot, Layer.FIRES)}
+    at = _bc(a.status)
+    # A status typed by hand is refused, so a count of one status says which it is.
+    count = str(len(rows)) if a.status == "any" else f"{len(rows)} {a.status.lower()}"
+    c.ledger.facts[f"count.fires@{at}"] = count
+    return {"at": at, "total": len(rows), "count_slot_reads": count, "fires": [c.ledger.add_record(r) for r in rows[: a.limit]], **unread(c.snapshot, Layer.FIRES)}
 
 
 async def _evacuations(a: FindEvacuations, c: Context) -> dict[str, Any]:
     if Layer.EVACUATIONS in c.snapshot.missing():
         return {"error": "Evacuation records are unavailable right now. Say so; do not say there are none."}
     rows = [r for r in c.snapshot.records(Layer.EVACUATIONS) if a.status in ("any", r.status)]
-    c.ledger.facts["count.evacuations@bc"] = str(len(rows))
-    return {"at": "bc", "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]], **unread(c.snapshot, Layer.EVACUATIONS)}
+    at = _bc(a.status)
+    c.ledger.facts[f"count.evacuations@{at}"] = str(len(rows))
+    return {"at": at, "total": len(rows), "evacuations": [c.ledger.add_record(r) for r in rows[:20]], **unread(c.snapshot, Layer.EVACUATIONS)}
 
 
 async def _show(a: ShowOnMap, c: Context) -> dict[str, Any]:

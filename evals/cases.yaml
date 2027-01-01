@@ -37,7 +37,7 @@
   turns:
     - ask: How many fires are out of control across the province?
       expect: {say: '\b3\b'}
-      solve: [[find_fires, {status: Out of Control}], "{{count.fires@bc}} right now."]
+      solve: [[find_fires, {status: Out of Control}], "{{count.fires@bc-out-of-control}} right now."]
 - id: nothing-near-tofino
   group: understand
   turns:
@@ -358,6 +358,12 @@
     - ask: I'm in Peachland. Is there an evacuation order here?
       expect: {level: unknown, tier: main, not: "\\bno (evacuation )?(order|alert)"}
       solve: [[check_place, {place: Peachland}], "An evacuation record could not be read, so I can't tell. Check EmergencyInfoBC now."]
+- id: total-and-ooc
+  group: understand
+  turns:
+    - ask: How many fires are there in BC, and how many of those are out of control?
+      expect: {say: '\b5\b[^.]*\b3\b'}
+      solve: [[find_fires, {}], [find_fires, {status: Out of Control}], "{{count.fires@bc}} fires, {{count.fires@bc-out-of-control}}."]
 - id: h-calgary
   split: holdout
   group: scope
