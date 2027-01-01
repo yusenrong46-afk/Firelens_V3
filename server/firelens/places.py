@@ -26,9 +26,6 @@ class Places:
         raw = json.loads((resources.files("firelens") / "data" / "communities.json").read_text())
         self._known = {n.lower(): Place(n, lat, lon, False) for n, (lat, lon) in raw.items()}
 
-    def bundled(self, name: str) -> Place | None:
-        return self._known.get(name.lower())
-
     def mentioned(self, text: str) -> Place | None:
         """Longest known community named in free text. Used only when no model is available."""
         low = f" {''.join(c if c.isalnum() else ' ' for c in text.lower())} "
