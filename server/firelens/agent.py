@@ -33,7 +33,7 @@ from .llm import Message, Model, ModelError, Reply, ToolCall
 from .places import PlaceNotFound, Places
 from .router import Router
 from .settings import Settings
-from .situation import URGENT
+from .situation import URGENT, Situation, assess
 
 PROMPT = """You are FireLens, a wildfire map assistant for people in British Columbia. Help them understand \
 what official records say and take a useful next step. You control their map.
@@ -84,15 +84,35 @@ BUILD = "You can build your own board for these places. Check each one; nothing 
 SPECS = [*tools.SPECS, tools.spec("respond", tools.Respond)]
 
 
+RECENT = 3  # earlier places the models are told about
+
+
 @dataclass
 class Session:
     ledger: Ledger = field(default_factory=Ledger)
     history: list[Message] = field(default_factory=list)
-    known: dict[str, dict[str, Any]] = field(default_factory=dict)  # last result per place
+    known: dict[str, dict[str, Any]] = field(default_factory=dict)  # last result per place, latest last
 
     def remember(self, question: str, answer: str) -> None:
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
         self.history = self.history[-12:]
+
+    def refresh(self, c: tools.Context) -> None:
+        """What earlier turns looked up is checked again where the records are newer, or the place is a pin or a saved
+        place, which the person can move. What cannot be checked again is forgotten, so it has to be looked up."""
+        newer = self.ledger.reread(c.snapshot)
+        named = {p.label.lower(): p for p in c.named.values()}
+        keep: dict[str, dict[str, Any] | Situation] = {}
+        for i, (at, row) in enumerate(self.known.items()):
+            label = row["place"]
+            place = named.get(label.lower()) or (c.places.bundled(label) if newer else None)
+            if not newer and not place and label != tools.PIN:
+                keep[at] = row
+                continue
+            self.ledger.forget(at, Place(label, 0, 0, False).key)
+            if place and i >= len(self.known) - RECENT:
+                keep[at] = assess(c.snapshot, place, row["radius_km"])
+        self.known = {at: x if isinstance(x, dict) else self.ledger.add_situation(x) for at, x in keep.items()}
 
     def dump(self) -> dict[str, Any]:
         """Everything worth keeping between turns, as plain JSON."""
@@ -190,7 +210,7 @@ async def _front(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["fr
                 offered = set(cited) <= turn.offered.keys()
                 # An empty ledger, so no slot exists for the front. Once records are in the conversation it may
                 # not type a fire status either: that would read as a claim about one of those fires.
-                ledger = Ledger(explained=not turn.session.ledger.refs)
+                ledger = Ledger(explained=not turn.session.ledger.read)
                 problems = ledger.problems(draft.text, turn.question) if offered else ["It cites a passage it was not shown."]
                 out["problems"] = problems
             if not offered:
@@ -236,7 +256,10 @@ async def _tools(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["mo
         write({"type": "step", "tool": c.name, "args": _args(c)})
     results = await asyncio.gather(*(tools.run(c.name, c.arguments, turn.context) for c in allowed))
     outputs = {c.id: r for c, r in zip(allowed, results, strict=True)}
-    turn.session.known |= {r["at"]: r for r in results if "level" in r}
+    for r in results:
+        if "level" in r:
+            turn.session.known.pop(r["at"], None)  # so that the latest is last
+            turn.session.known[r["at"]] = r
     for event in turn.context.ui:
         write({"type": "ui", "ui": event})
     turn.context.ui.clear()
@@ -281,7 +304,7 @@ async def _records(state: State, *, runtime: Runtime[Turn]) -> Command[Literal["
         if name:
             try:
                 s = await c.situation(name)
-                turn.session.known[s.place.key] = c.ledger.add_situation(s)
+                turn.session.known[s.at] = c.ledger.add_situation(s)
                 write({"type": "ui", "ui": {"type": "situation", "situation": tools.situation_json(s)}})
             except PlaceNotFound:
                 pass
@@ -384,13 +407,14 @@ async def run_turn(
         question, session, tools.Context(snapshot, places, session.ledger, named),
         Router(model, settings) if model else None, settings, time.monotonic() + settings.turn_seconds,
     )
+    session.refresh(turn.context)
     session.ledger.explained = False  # a passage read last turn does not license this turn's words
     if model is None:
         turn.failure = "AI is off."
     about = {
         "map_pin_set": "pin" in named,
         "saved_places": [k for k in named if k != "pin"],
-        "looked_up_earlier": list(session.known.values())[-3:],
+        "looked_up_earlier": list(session.known.values())[-RECENT:],
     }
     turn.messages = [
         {"role": "system", "content": PROMPT},

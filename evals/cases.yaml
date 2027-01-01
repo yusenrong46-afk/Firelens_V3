@@ -6,6 +6,7 @@
 #         say / not  regex the text must / must not match (case-insensitive)
 #         asks       must ask the user a question        tier   main: the front model must not answer
 # solve:  tool calls, then text. Run offline to prove each case can be passed.
+# drill:  the invented records, for a case or for one of its turns
 # split:  dev is for tuning. holdout is read only when reporting; never tune on it.
 
 - id: near-kelowna
@@ -364,6 +365,27 @@
     - ask: How many fires are there in BC, and how many of those are out of control?
       expect: {say: '\b5\b[^.]*\b3\b'}
       solve: [[find_fires, {}], [find_fires, {status: Out of Control}], "{{count.fires@bc}} fires, {{count.fires@bc-out-of-control}}."]
+- id: followup-records-moved-on
+  group: follow_up
+  turns:
+    - ask: How big is the fire by Kelowna?
+      expect: {cites: ["fire:D00001"], say: "4,21\\d ha"}
+      solve: [[check_place, {place: Kelowna}], "{{fire:D00001.name}} is {{fire:D00001.size}}."]
+    - ask: I'm back after dinner. How big is it now?
+      drill: drill-later
+      expect: {cites: ["fire:D00001"], say: "6,120 ha", not: "4,21"}
+      solve: ["{{fire:D00001.name}} is {{fire:D00001.size}}."]
+- id: followup-pin-moved
+  group: follow_up
+  turns:
+    - ask: How close is the fire to my pin?
+      pin: [49.88, -119.49]
+      expect: {cites: ["fire:D00001"], say: "24 km"}
+      solve: [[check_place, {place: pin}], "{{fire:D00001.name}} is {{fire:D00001.distance@your-pin}}."]
+    - ask: I've moved the pin to the cabin. How close is it there?
+      pin: [49.8, -120.0]
+      expect: {cites: ["fire:D00001"], say: "6\\.6 km", not: "24 km"}
+      solve: ["{{fire:D00001.name}} is {{fire:D00001.distance@your-pin}}."]
 - id: h-calgary
   split: holdout
   group: scope

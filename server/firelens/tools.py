@@ -26,6 +26,7 @@ class Args(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+PIN = "your pin"  # its label
 PLACE = "A community or address in B.C., the name of a saved place, or 'pin' for the user's map pin."
 
 

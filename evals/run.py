@@ -71,9 +71,11 @@ class Solution:
 
 
 async def play(case: dict[str, Any], model: Model | None, settings: Settings) -> dict[str, Any]:
-    snapshot = await SnapshotStore(DrillSource(case.get("drill", "drill")), 300, 1800).get()
     session, turns = Session(), []
     for t in case["turns"]:
+        # A turn may name a drill of its own: the records move on while people talk.
+        drill = t.get("drill") or case.get("drill", "drill")
+        snapshot = await SnapshotStore(DrillSource(drill), 300, 1800).get()
         if isinstance(model, Solution):
             model.next_turn()
         named = {"pin": Place("your pin", *t["pin"], True)} if "pin" in t else {}

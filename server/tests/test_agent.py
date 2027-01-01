@@ -497,6 +497,47 @@ def test_a_link_the_model_writes_is_shown_as_its_words(drill) -> None:
     assert answer["text"] == "Check DriveBC before you go. Drill Ridge [see the map] (north side)."
 
 
+def test_facts_from_an_earlier_turn_are_read_again_when_the_records_are_newer(drill) -> None:
+    session, size = Session(), "{{fire:D00001.size}}"
+    turn("Kelowna?", Script(use(KELOWNA, call("find_fires")), say(f"It is {size}.")), drill, session)
+    later = load("drill-later")
+    model = Script(say(f"It is {size}, {{{{fire:D00001.distance@kelowna}}}}."))
+    answer, _ = turn("And now?", model, later, session)
+    assert answer["text"].startswith("It is 6,120 ha, ")
+    told = json.loads(model.seen[-1][1][-1]["content"].split("<context>")[1].removesuffix("</context>"))
+    assert told["looked_up_earlier"][0]["fires"][0]["size_ha"] == 6120
+    assert "count.fires@bc" not in session.ledger.facts  # a list of the whole province has to be made again
+
+    gone = replace(later, taken_at=later.taken_at.replace(hour=5), layers={**later.layers, Layer.FIRES: replace(later.layers[Layer.FIRES], records=())})
+    model = Script(say(f"It is {size}."), say("That fire is no longer listed."))
+    answer, _ = turn("And now?", model, gone, session)
+    assert answer["text"] == "That fire is no longer listed." and "Unknown slot" in str(model.seen[-1][1][-1])
+    assert session.ledger.read  # so the front model still may not type a status
+
+
+def test_what_was_measured_from_a_pin_follows_the_pin(drill) -> None:
+    session, distance = Session(), "{{fire:D00001.distance@your-pin}}"
+
+    def ask(model: Script, *at: float) -> str:
+        named = {"pin": Place("your pin", *at, True)} if at else {}
+        return turn("How close is it?", model, drill, session, named=named)[0]["text"]
+
+    first = ask(Script(use(call("check_place", place="pin")), say(f"{distance}.")), 49.88, -119.49)
+    assert first.startswith("24 km from your pin")
+    assert ask(Script(say(f"{distance}.")), 49.80, -120.0).startswith("6.6 km from your pin")
+    far = Script(say(f"{distance}."), say("Nothing from here."))
+    assert ask(far, 54.0, -125.0) == "Nothing from here." and "Unknown slot" in str(far.seen[-1][1][-1])
+    gone = Script(say("{{count.fires@your-pin}}."), say("Drop a pin first."))
+    assert ask(gone) == "Drop a pin first." and not session.known
+
+
+def test_the_last_places_checked_are_the_ones_remembered(drill) -> None:
+    session = Session()
+    for name in ("Kelowna", "Vernon", "Kamloops", "Tofino", "Kelowna"):
+        turn(name, Script(use(call("check_place", place=name)), say("{{fire:D00001.name}}." if name == "Kelowna" else f"{{{{count.fires@{name.lower()}}}}}.")), drill, session)
+    assert [r["place"] for r in session.known.values()][-3:] == ["Kamloops", "Tofino", "Kelowna"]
+
+
 def test_a_conversation_survives_being_stored_as_json(drill) -> None:
     session = Session()
     turn("Fires near Vernon?", Script(use(call("check_place", place="Vernon")), say("{{fire:D00002.name}}.")), drill, session)

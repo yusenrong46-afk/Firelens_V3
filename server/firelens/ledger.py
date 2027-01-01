@@ -43,8 +43,25 @@ class Ledger:
     refs: list[str] = field(default_factory=list)  # records looked up, in order
     facts: dict[str, str] = field(default_factory=dict)
     explained: bool = False
+    read: bool = False  # a record has been looked up at some point in this conversation
+    taken: str = ""  # the snapshot these facts were read from
+
+    def reread(self, snapshot: Snapshot) -> bool:
+        """Facts last only as long as the snapshot they came from. In a newer one, each record looked up before is
+        read again and everything measured from a place is dropped. True if that was needed."""
+        taken = f"{snapshot.source} {snapshot.taken_at.isoformat()}"
+        if taken == self.taken:
+            return False
+        refs, self.refs, self.facts, self.taken = self.refs, [], {}, taken
+        for r in filter(None, map(snapshot.find, refs)):
+            self.add_record(r)
+        return True
+
+    def forget(self, *places: str) -> None:
+        self.facts = {k: v for k, v in self.facts.items() if k.partition("@")[2] not in places}
 
     def add_record(self, r: Record) -> dict[str, Any]:
+        self.read = True
         if r.ref not in self.refs:
             self.refs.append(r.ref)
         self.facts |= {

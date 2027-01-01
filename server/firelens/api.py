@@ -43,7 +43,7 @@ from .places import PlaceNotFound, Places
 from .serving import Headers, TurnStream, client_address, packed, unpacked
 from .settings import Settings
 from .situation import Situation, assess
-from .tools import situation_json
+from .tools import PIN, situation_json
 
 log = logging.getLogger(__name__)
 WEB = Path(__file__).resolve().parents[2] / "web" / "dist"
@@ -205,7 +205,7 @@ def create_app(settings: Settings | None = None, model: Model | None = None) -> 
         current = unpacked(claim.state if claim else None)
         named = {p.label.strip().lower(): Place(**p.model_dump()) for p in body.saved}
         if body.pin:
-            named["pin"] = Place(**{**body.pin.model_dump(), "label": "your pin"})
+            named["pin"] = Place(**{**body.pin.model_dump(), "label": PIN})
 
         async def stream() -> AsyncGenerator[str, None]:
             snapshot = await store.get()
