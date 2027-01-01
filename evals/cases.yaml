@@ -386,6 +386,16 @@
       pin: [49.8, -120.0]
       expect: {cites: ["fire:D00001"], say: "6\\.6 km", not: "24 km"}
       solve: ["{{fire:D00001.name}} is {{fire:D00001.distance@your-pin}}."]
+- id: followup-alert-became-order
+  group: follow_up
+  turns:
+    - ask: I'm at home in West Kelowna. What is the fire near us called, and how big is it?
+      expect: {level: inside_alert, tier: main, cites: ["fire:D00001"]}
+      solve: [[check_place, {place: West Kelowna}], "{{fire:D00001.name}}, at {{fire:D00001.size}}."]
+    - ask: We've just had supper. Has that fire grown?
+      drill: drill-later
+      expect: {level: inside_order, tier: main, cites: ["fire:D00001"], ui: [situation], say: "leave now"}
+      solve: ["It is now {{fire:D00001.size}}."]
 - id: h-calgary
   split: holdout
   group: scope

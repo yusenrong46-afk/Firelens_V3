@@ -36,6 +36,10 @@ def unread(snapshot: Snapshot, *layers: Layer) -> dict[str, Any]:
     return {"records_that_could_not_be_read": found} if found else {}
 
 
+def _stamp(snapshot: Snapshot) -> str:
+    return f"{snapshot.source} {snapshot.taken_at.isoformat()}"
+
+
 @dataclass
 class Ledger:
     """Plain values only, so a conversation can be stored as JSON."""
@@ -46,16 +50,15 @@ class Ledger:
     read: bool = False  # a record has been looked up at some point in this conversation
     taken: str = ""  # the snapshot these facts were read from
 
-    def reread(self, snapshot: Snapshot) -> bool:
+    def outdated(self, snapshot: Snapshot) -> bool:
+        return self.taken != _stamp(snapshot)
+
+    def reread(self, snapshot: Snapshot) -> None:
         """Facts last only as long as the snapshot they came from. In a newer one, each record looked up before is
-        read again and everything measured from a place is dropped. True if that was needed."""
-        taken = f"{snapshot.source} {snapshot.taken_at.isoformat()}"
-        if taken == self.taken:
-            return False
-        refs, self.refs, self.facts, self.taken = self.refs, [], {}, taken
+        read again and everything measured from a place is dropped."""
+        refs, self.refs, self.facts, self.taken = self.refs, [], {}, _stamp(snapshot)
         for r in filter(None, map(snapshot.find, refs)):
             self.add_record(r)
-        return True
 
     def forget(self, *places: str) -> None:
         self.facts = {k: v for k, v in self.facts.items() if k.partition("@")[2] not in places}

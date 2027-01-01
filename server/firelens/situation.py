@@ -26,7 +26,7 @@ class Level(StrEnum):
     NOTHING_FOUND = "nothing_found"
 
 
-URGENT = (Level.ORDER, Level.ALERT, Level.UNKNOWN)  # code states these above the model's words
+URGENT = (Level.ORDER, Level.ALERT, Level.UNKNOWN)  # most serious first; code states these above the model's words
 
 
 @dataclass(frozen=True)

@@ -89,25 +89,33 @@ class Context:
     ledger: Ledger
     named: dict[str, Place] = field(default_factory=dict)  # "pin" and saved places
     ui: list[dict[str, Any]] = field(default_factory=list)
-    focus: Situation | None = None  # the most serious place looked at this turn
+    looked: list[Situation] = field(default_factory=list)  # places looked up this turn
+    changed: list[Situation] = field(default_factory=list)  # places from earlier turns, newly in an order or alert, or unknown
     nearby: set[str] = field(default_factory=set)  # what check_place found where no order or alert applies
+
+    @property
+    def focus(self) -> Situation | None:
+        """The most serious place this turn is about. Code states its status above the answer."""
+        return most_serious([*self.changed, *self.looked])
 
     def omissions(self, text: str) -> list[str]:
         """A draft that uses none of the records just found may be saying there are none, in any wording or
-        language. Under an order or alert, code's own line stands above the answer, so this does not apply."""
-        if not self.nearby or (self.focus and self.focus.level in URGENT) or self.nearby & self.ledger.subjects(text):
+        language. Under an order or alert, code's own line stands above the answer, so this does not apply.
+        A line about a place from an earlier turn does not speak for the place just looked up."""
+        if not self.nearby or any(s.level in URGENT for s in self.looked) or self.nearby & self.ledger.subjects(text):
             return []
         return ["Records were found near the place and the answer uses none of them. Use a slot for at least one."]
 
     async def situation(self, place: str, radius_km: float = RADIUS_KM) -> Situation:
         found = self.named.get(place.strip().lower()) or await self.places.resolve(place)
         s = assess(self.snapshot, found, radius_km)
-        order = ["inside_order", "inside_alert", "unknown"]
-        rank = order.index(s.level) if s.level in order else len(order)
-        old = order.index(self.focus.level) if self.focus and self.focus.level in order else len(order)
-        if self.focus is None or rank <= old:
-            self.focus = s
+        self.looked.append(s)
         return s
+
+
+def most_serious(found: list[Situation]) -> Situation | None:
+    """The latest, if several are equally serious."""
+    return min(reversed(found), key=lambda s: URGENT.index(s.level) if s.level in URGENT else len(URGENT), default=None)
 
 
 async def _check(a: CheckPlace, c: Context) -> dict[str, Any]:
